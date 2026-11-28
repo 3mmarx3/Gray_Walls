@@ -1,0 +1,655 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gray Walls — Custom 3D Wallpaper</title>
+<meta name="description" content="Art on your wall, made to measure. Premium custom 3D wall coverings printed to your exact size.">
+<link rel="icon" href="logo/gray-walls-G-charcoal.png">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+tailwind.config={theme:{extend:{colors:{charcoal:'#222222',umber:'#6A5F4E',taupe:'#878073',greige:'#B7B2A6',linen:'#DCD6CB',cream:'#F4F0E9',bronze:'#765338',lightbronze:'#C19A6B',ink:'#2B2A28'},fontFamily:{serif:['TM Serif','Georgia','serif'],sans:['TM Sans','Helvetica Neue','Arial','sans-serif']},letterSpacing:{label:'.2em'}}}}
+</script>
+<style>
+@font-face{font-family:'TM Serif';src:url('fonts/thmanyahserifdisplay-Regular.woff2') format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:'TM Serif';src:url('fonts/thmanyahserifdisplay-Medium.woff2') format('woff2');font-weight:500;font-display:swap}
+@font-face{font-family:'TM Serif';src:url('fonts/thmanyahserifdisplay-Bold.woff2') format('woff2');font-weight:700;font-display:swap}
+@font-face{font-family:'TM Sans';src:url('fonts/thmanyahsans-Regular.woff2') format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:'TM Sans';src:url('fonts/thmanyahsans-Medium.woff2') format('woff2');font-weight:500;font-display:swap}
+@font-face{font-family:'TM Sans';src:url('fonts/thmanyahsans-Bold.woff2') format('woff2');font-weight:700;font-display:swap}
+html{scroll-behavior:smooth;scroll-padding-top:90px}
+html,body{overflow-x:clip;max-width:100%}
+body{line-height:1.7}
+[dir="rtl"] body{line-height:1.9}
+[dir="rtl"] [class*="tracking-"],[dir="rtl"] .eyebrow,[dir="rtl"] .foot-h{letter-spacing:0!important;text-transform:none!important}
+[dir="rtl"] .arrow{display:inline-block;transform:scaleX(-1)}
+:focus-visible{outline:2px solid #765338;outline-offset:3px}
+img{display:block;max-width:100%}
+main>section,footer{overflow-x:clip}
+main>section{position:relative;isolation:isolate}
+.ph{width:100%;height:100%;object-fit:cover;background:#B7B2A6;transition:transform 1s ease-out}
+.zoom:hover .ph{transform:scale(1.05)}
+.eyebrow{font-size:12px;letter-spacing:.24em;text-transform:uppercase;color:#765338;margin-bottom:12px}
+.hero{background:#222}
+.hero:before{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(180deg,rgba(34,34,34,.45),rgba(34,34,34,.35) 50%,rgba(34,34,34,.85))}
+.hero-img,.hero video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0}
+.hero-img{animation:kb 20s ease-out forwards}
+.hero video{opacity:0;transition:opacity 1s}
+.hero video.on{opacity:1}
+@keyframes kb{from{transform:scale(1.12)}to{transform:scale(1)}}
+.hero .rv>*{opacity:0;transform:translateY(26px);animation:hin 1s cubic-bezier(.2,.7,.2,1) forwards}
+.hero .rv>*:nth-child(2){animation-delay:.12s}.hero .rv>*:nth-child(3){animation-delay:.24s}.hero .rv>*:nth-child(4){animation-delay:.36s}.hero .rv>*:nth-child(5){animation-delay:.48s}
+@keyframes hin{to{opacity:1;transform:none}}
+.glass{background:rgba(244,240,233,.14);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(244,240,233,.28)}
+.cue{width:26px;height:42px;border:1.5px solid rgba(244,240,233,.7);border-radius:99px;position:relative}
+.cue:after{content:"";position:absolute;top:8px;left:50%;width:3px;height:8px;margin-left:-1.5px;background:#F4F0E9;border-radius:3px;animation:cue 1.8s ease-in-out infinite}
+@keyframes cue{0%{opacity:0;transform:translateY(0)}30%{opacity:1}100%{opacity:0;transform:translateY(14px)}}
+.badge{position:absolute;top:0;inset-inline-end:8%;width:70px;height:104px;background:#222;color:#F4F0E9;font-family:'TM Serif',Georgia,serif;font-size:22px;display:flex;align-items:center;justify-content:center;padding-bottom:16px;border-radius:0 0 999px 999px;z-index:2}
+.badge.sm{width:52px;height:78px;font-size:17px;padding-bottom:12px;inset-inline-end:9%}
+.nav-link{position:relative;padding:30px 0;display:inline-block}
+.nav-link:after{content:"";position:absolute;inset-inline:0;bottom:22px;height:2px;background:#765338;transform:scaleX(0);transition:transform .3s}
+.has-mega:hover .nav-link:after,.has-mega:focus-within .nav-link:after,.nav-link:hover:after{transform:scaleX(1)}
+.mega{position:absolute;inset-inline:0;top:100%;background:#fff;border-top:1px solid #DCD6CB;opacity:0;visibility:hidden;transform:translateY(10px);transition:all .25s ease-out;box-shadow:0 20px 40px rgba(0,0,0,.08)}
+.has-mega:hover .mega,.has-mega:focus-within .mega{opacity:1;visibility:visible;transform:none}
+.mega a.ml{display:block;padding:5px 0;font-size:14px;color:#6A5F4E;text-transform:none;letter-spacing:0;font-weight:400;transition:color .2s,padding .2s}
+.mega a.ml:hover{color:#765338;padding-inline-start:6px}
+.mega h4{font-family:'TM Serif',Georgia,serif;font-size:18px;margin-bottom:8px;text-transform:none;letter-spacing:0}
+.shrunk{height:68px!important}
+.shrunk .nav-link{padding:22px 0}
+.shrunk .nav-link:after{bottom:14px}
+.shrunk-logo{height:38px!important}
+.ico{width:40px;height:40px;display:inline-flex;align-items:center;justify-content:center;position:relative;border-radius:50%;transition:background .2s}
+.ico:hover{background:#DCD6CB}
+.ico svg{width:22px;height:22px}
+.cnt{position:absolute;top:2px;inset-inline-end:0;background:#765338;color:#fff;font-size:10px;min-width:16px;height:16px;border-radius:99px;display:flex;align-items:center;justify-content:center}
+#search{position:fixed;inset:0;z-index:80;background:rgba(34,34,34,.92);display:none;align-items:flex-start;justify-content:center;padding:14vh 20px}
+#search.open{display:flex}
+.chip{border:1px solid #B7B2A6;padding:8px 14px;font-size:13px;border-radius:2px;background:#fff;transition:all .2s}
+.chip:hover{border-color:#222}
+.field{display:block;width:100%;border:1px solid #4a4640;background:transparent;padding:14px 16px;font-size:15px;color:#F4F0E9;border-radius:2px;transition:border-color .2s}
+.field::placeholder{color:#878073}
+.field:focus{outline:none;border-color:#C19A6B}
+.btn{display:inline-block;background:#222;color:#F4F0E9;font-size:12px;letter-spacing:.16em;text-transform:uppercase;font-weight:500;padding:16px 32px;border-radius:2px;transition:background .2s}
+.btn:hover{background:#765338}
+.cta-h{position:relative;overflow:hidden;isolation:isolate;display:inline-flex;align-items:center;gap:10px;background:#222;color:#F4F0E9;padding:13px 20px;font-size:11px;letter-spacing:.14em;text-transform:uppercase;font-weight:500;border-radius:2px}
+.cta-h:before{content:"";position:absolute;inset:0;background:#765338;transform:translateY(101%);transition:transform .45s cubic-bezier(.2,.7,.2,1);z-index:-1}
+.cta-h:hover:before{transform:none}
+.cta-h svg{width:16px;height:16px;flex:none;transition:transform .3s}
+[dir="rtl"] .cta-h{letter-spacing:0}
+[dir="rtl"] .cta-h svg{transform:scaleX(-1)}
+.ov{position:absolute;inset:auto 0 0 0;padding:22px;background:linear-gradient(0deg,rgba(34,34,34,.8),transparent);color:#F4F0E9;display:flex;justify-content:space-between;align-items:center;font-family:'TM Serif',Georgia,serif;font-size:22px;z-index:1}
+.addc{position:absolute;bottom:14px;inset-inline-end:14px;width:46px;height:46px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;z-index:2;transition:transform .3s,background .2s,opacity .3s}
+.addc:hover{background:#222;color:#fff;transform:scale(1.08)}
+.addc svg{width:20px;height:20px}
+@media (hover:hover){.addc{opacity:0;transform:translateY(10px)}.zoom:hover .addc{opacity:1;transform:none}}
+.alt{position:absolute;inset:0;opacity:0;transition:opacity .6s}
+.zoom:hover .alt{opacity:1}
+.sw{display:inline-flex;gap:5px;margin-inline-start:8px;vertical-align:middle}
+.sw i{width:11px;height:11px;border-radius:50%;border:1px solid rgba(0,0,0,.2)}
+.reveal{opacity:0;transform:translateY(20px);transition:opacity .8s ease-out,transform .8s ease-out;transition-delay:calc(var(--i,0)*90ms)}
+.reveal.in{opacity:1;transform:none}
+.reveal .ph{transform:scale(1.14);transition:transform 1.6s cubic-bezier(.2,.7,.2,1)}
+.reveal.in .ph{transform:scale(1)}
+.zoom:hover .ph,.reveal.in.zoom:hover .ph{transform:scale(1.05);transition-duration:.9s}
+.reveal .badge{transform:translateY(-110%);transition:transform .9s cubic-bezier(.3,1.4,.5,1) .5s}
+.reveal.in .badge{transform:none}
+.tile{position:relative;overflow:hidden;background:#B7B2A6;display:block;color:#fff}
+.tile .ph{position:absolute;inset:0}
+.tile video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .6s;z-index:1}
+.tile.vis video{opacity:1}
+.tile .sh{position:absolute;inset:0;z-index:2;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.4),transparent 28%,transparent 72%,rgba(0,0,0,.35))}
+.tile .hd{position:absolute;top:16px;inset-inline-start:18px;z-index:4;font-size:15px;text-shadow:0 1px 8px rgba(0,0,0,.4)}
+.tile .pp{position:absolute;top:10px;inset-inline-end:12px;z-index:5;width:40px;height:40px;display:flex;align-items:center;justify-content:center}
+.tile .pp svg{width:22px;height:22px}
+.tile .pp .i-pause{display:none}.tile.pl .pp .i-pause{display:block}.tile.pl .pp .i-play{display:none}
+.tile .shop{position:absolute;inset:0;z-index:3;display:flex;align-items:center;justify-content:center;font-size:15px;letter-spacing:.08em;text-transform:uppercase;background:rgba(0,0,0,.42);opacity:0;transition:opacity .35s}
+.tile:hover .shop{opacity:1}
+@media (hover:none){.tile .shop{inset:auto 12px 12px 12px;padding:9px;font-size:11px;opacity:1;background:rgba(34,34,34,.72);border-radius:2px}}
+[dir="rtl"] .tile .shop{letter-spacing:0}
+.stepline{position:absolute;top:28px;inset-inline:56px;height:1px;background:#4a4640}
+.stepline i{display:block;height:100%;background:#C19A6B;transform:scaleX(0);transform-origin:left;transition:transform 2s cubic-bezier(.2,.7,.2,1) .3s}
+[dir="rtl"] .stepline i{transform-origin:right}
+.in .stepline i{transform:scaleX(1)}
+.node{width:56px;height:56px;border-radius:50%;border:1px solid #C19A6B;display:flex;align-items:center;justify-content:center;font-family:'TM Serif',Georgia,serif;font-size:20px;background:#222;color:#C19A6B;position:relative;z-index:1;transition:background .5s,color .5s}
+.in .node{background:#C19A6B;color:#222}
+.ts{display:flex;gap:16px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none;padding-inline:max(20px,calc((100% - 1400px)/2 + 20px));scroll-padding-inline:max(20px,calc((100% - 1400px)/2 + 20px))}
+.ts::-webkit-scrollbar{display:none}
+.tc{flex:none;width:min(86vw,430px);scroll-snap-align:start;padding:36px;display:flex;flex-direction:column;justify-content:space-between;min-height:340px;border-radius:2px}
+.tc q{quotes:none;font-family:'TM Serif',Georgia,serif;font-size:clamp(20px,2.2vw,25px);line-height:1.5;display:block}
+.tc .av{width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:'TM Serif',Georgia,serif;font-size:19px;flex:none}
+.tnav{width:48px;height:48px;border:1px solid #222;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;transition:all .2s}
+.tnav:hover{background:#222;color:#F4F0E9}
+[dir="rtl"] .tnav svg{transform:scaleX(-1)}
+.foot-h{display:block;color:#F4F0E9;font-weight:500;margin-bottom:16px;font-size:12px;letter-spacing:.16em;text-transform:uppercase}
+.foot-a{display:block;padding:5px 0;transition:color .2s,padding .2s}
+.foot-a:hover{color:#F4F0E9;padding-inline-start:4px}
+.soc{width:42px;height:42px;border:1px solid #4a4640;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#DCD6CB;transition:all .2s}
+.soc:hover{background:#C19A6B;border-color:#C19A6B;color:#222}
+.soc svg{width:18px;height:18px}
+.fi{display:flex;gap:12px;align-items:flex-start;padding:5px 0}
+.fi svg{width:18px;height:18px;flex:none;margin-top:5px;color:#C19A6B}
+.top{width:44px;height:44px;border:1px solid #4a4640;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#DCD6CB;transition:all .2s}
+.top:hover{background:#C19A6B;border-color:#C19A6B;color:#222;transform:translateY(-3px)}
+.wm{font-family:'TM Serif',Georgia,serif;font-size:clamp(56px,15vw,230px);line-height:1.08;text-align:center;color:#2B2A28;letter-spacing:-.02em;white-space:nowrap;user-select:none;padding:10px 0 .08em;overflow:hidden}
+.fab{width:54px;height:54px;border-radius:50%;display:flex;align-items:center;justify-content:center;transition:transform .3s}
+.fab:hover{transform:scale(1.08)}
+.fab svg{width:24px;height:24px}
+#floatCta.show{opacity:1;pointer-events:auto;transform:none}
+.logo-fb{font-family:'TM Serif',Georgia,serif;font-size:30px;line-height:1;white-space:nowrap}
+.tc .qm{font-family:'TM Serif',Georgia,serif;font-size:90px;line-height:.6;height:44px;display:block}
+.tc .pill{display:inline-block;font-size:11px;letter-spacing:.14em;text-transform:uppercase;border:1px solid currentColor;border-radius:99px;padding:4px 12px;opacity:.75}
+[dir="rtl"] .tc .pill{letter-spacing:0;text-transform:none}
+.stars{display:flex;gap:2px}
+.stars svg{width:16px;height:16px}
+.ba{position:relative;overflow:hidden;aspect-ratio:4/3;user-select:none;background:#B7B2A6;border-radius:2px;touch-action:pan-y}
+.ba img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.ba-b{position:absolute;inset:0;clip-path:inset(0 50% 0 0)}
+.ba-b img{filter:grayscale(.85) brightness(1.08) contrast(.85)}
+.ba-h{position:absolute;top:0;bottom:0;left:50%;width:2px;background:#F4F0E9;z-index:3;pointer-events:none}
+.ba-h:after{content:"\2194";position:absolute;top:50%;left:50%;width:46px;height:46px;margin:-23px;border-radius:50%;background:#F4F0E9;color:#222;display:flex;align-items:center;justify-content:center;font-size:20px;box-shadow:0 2px 14px rgba(0,0,0,.3)}
+.ba input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:ew-resize;z-index:4;margin:0}
+.ba .lb{position:absolute;top:14px;z-index:3;background:rgba(34,34,34,.7);color:#F4F0E9;font-size:11px;letter-spacing:.14em;text-transform:uppercase;padding:5px 12px;border-radius:99px;pointer-events:none}
+.fphoto{position:relative;min-height:460px;overflow:hidden;background:#222}
+.fphoto>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.fphoto:before{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(180deg,rgba(34,34,34,.35),rgba(34,34,34,.88))}
+.fphoto>div{position:relative;z-index:2}
+.fphoto .field{background:rgba(244,240,233,.12);border-color:rgba(244,240,233,.4)}
+.room-stick{position:sticky;top:0;height:100vh;overflow:hidden;background:radial-gradient(ellipse at 50% 40%,#3a3733 0%,#222 70%)}
+.scene{position:absolute;inset:0 0 140px 0;display:flex;align-items:center;justify-content:center}
+.room{--W:min(72vw,840px);--H:calc(var(--W)*.56);--D:calc(var(--W)*.9);position:relative;width:var(--W);height:var(--H);transform-style:preserve-3d;will-change:transform}
+.wl{position:absolute;overflow:hidden;background:#DCD6CB}
+.wl i{position:absolute;inset:0;background-size:cover;background-position:center;opacity:0;transition:opacity 1s ease}
+.wl:after{content:"";position:absolute;inset:0;pointer-events:none}
+.wl.bk{inset:0;transform:translateZ(calc(var(--D)*-1))}
+.wl.lf{top:0;left:0;width:var(--D);height:var(--H);transform-origin:left center;transform:rotateY(90deg)}
+.wl.rt{top:0;right:0;width:var(--D);height:var(--H);transform-origin:right center;transform:rotateY(-90deg)}
+.wl.bk:after{background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.35))}
+.wl.lf:after{background:linear-gradient(90deg,rgba(0,0,0,.55),rgba(0,0,0,.05))}
+.wl.rt:after{background:linear-gradient(270deg,rgba(0,0,0,.55),rgba(0,0,0,.05))}
+.room[data-d="0"] .wl i:nth-child(1),.room[data-d="1"] .wl i:nth-child(2),.room[data-d="2"] .wl i:nth-child(3){opacity:1}
+.wl.fl{left:0;top:var(--H);width:var(--W);height:var(--D);transform-origin:top center;transform:rotateX(-90deg);background:repeating-linear-gradient(90deg,#8a6a4a 0 70px,#7a5c3f 70px 72px)}
+.wl.fl:after{background:linear-gradient(0deg,rgba(0,0,0,.45),rgba(255,255,255,.08))}
+.wl.cl{left:0;top:0;width:var(--W);height:var(--D);transform-origin:top center;transform:rotateX(-90deg);background:#F4F0E9}
+.rtxt{position:absolute;z-index:5;inset-inline:0;bottom:0;padding:70px 20px 28px;background:linear-gradient(0deg,#222 35%,transparent)}
+.rcw{position:relative;height:84px}
+.rc{position:absolute;inset:0;opacity:0;transform:translateY(14px);transition:opacity .6s,transform .6s}
+.rc.on{opacity:1;transform:none}
+#rbar{height:2px;background:#4a4640;margin-top:14px}
+#rbar i{display:block;height:100%;background:#C19A6B;transform:scaleX(0);transform-origin:left}
+[dir="rtl"] #rbar i{transform-origin:right}
+.rl-s{display:flex;gap:20px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;padding:24px calc(50% - min(68vw,300px)/2) 40px;overscroll-behavior-x:contain}
+.rl-s::-webkit-scrollbar{display:none}
+.reel{flex:none;width:min(68vw,300px);aspect-ratio:9/16;scroll-snap-align:center;position:relative;border-radius:28px;overflow:hidden;background:#2B2A28;border:1px solid rgba(244,240,233,.18);transform:scale(.88);opacity:.5;cursor:pointer;transition:transform .6s cubic-bezier(.2,.7,.2,1),opacity .6s,box-shadow .6s;color:#F4F0E9}
+.reel.act{transform:scale(1);opacity:1;box-shadow:0 30px 70px rgba(0,0,0,.55)}
+.reel .ph,.reel video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.reel video{opacity:0;transition:opacity .6s;z-index:1}
+.reel.vis video{opacity:1}
+.rsh{position:absolute;inset:0;z-index:2;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.5),transparent 25%,transparent 55%,rgba(0,0,0,.8))}
+.rpg{position:absolute;top:10px;inset-inline:14px;height:2px;background:rgba(244,240,233,.3);z-index:4;border-radius:2px;overflow:hidden}
+.rpg i{display:block;height:100%;width:0;background:#F4F0E9}
+.rtop{position:absolute;top:22px;inset-inline:14px;z-index:4;display:flex;align-items:center;gap:10px;font-size:14px}
+.rav{width:36px;height:36px;border-radius:50%;padding:2px;background:conic-gradient(#C19A6B,#765338,#F4F0E9,#C19A6B);flex:none}
+.rav i{display:block;width:100%;height:100%;border-radius:50%;background:#222 url(logo/gray-walls-G-charcoal.png) center/60% no-repeat;border:2px solid #222}
+.rf{margin-inline-start:auto;border:1px solid rgba(244,240,233,.7);border-radius:99px;padding:3px 12px;font-size:12px}
+.rbot{position:absolute;bottom:0;inset-inline:0;z-index:4;padding:18px}
+.rshop{display:inline-flex;gap:6px;align-items:center;margin-top:10px;background:#F4F0E9;color:#222;border-radius:99px;padding:8px 16px;font-size:12px;letter-spacing:.08em;text-transform:uppercase}
+[dir="rtl"] .rshop{letter-spacing:0}
+.reel .pi{position:absolute;inset:0;z-index:3;display:flex;align-items:center;justify-content:center;pointer-events:none;opacity:0;transition:opacity .3s}
+.reel:not(.pl) .pi{opacity:.9}
+.reel.act:not(.pl) .pi svg{width:56px;height:56px}
+.reel .pi svg{width:44px;height:44px;filter:drop-shadow(0 2px 10px rgba(0,0,0,.5))}
+.rglow{position:absolute;left:50%;top:55%;width:min(90vw,700px);aspect-ratio:1;transform:translate(-50%,-50%);background:radial-gradient(circle,rgba(193,154,107,.28),transparent 65%);pointer-events:none}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.hero .rv>*{opacity:1!important;transform:none!important}.reveal{opacity:1;transform:none}*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body class="bg-cream text-charcoal font-sans antialiased">
+<div id="sp" style="position:fixed;top:0;inset-inline:0;height:3px;background:#C19A6B;transform:scaleX(0);transform-origin:left;z-index:90;pointer-events:none"></div>
+
+<div class="bg-bronze text-cream text-center text-[11px] tracking-label uppercase py-2 px-4" data-ar="شحن لكل مكان · مقاسك بالسنتيمتر · نؤكد معاك قبل الطباعة">Delivery across Egypt · Printed to your size · We confirm before printing</div>
+
+<header id="header" class="sticky top-0 z-50 bg-cream/95 backdrop-blur border-b border-linen">
+  <div class="max-w-[1400px] mx-auto px-5 flex items-center justify-between gap-6 h-[84px] transition-all" id="headerInner">
+    <a href="#top" class="shrink-0"><img id="logoFull" src="logo/gray-walls-logo-charcoal.svg" alt="Gray Walls" class="h-[56px] w-auto transition-all"></a>
+    <nav class="hidden lg:flex items-center gap-9 text-[12px] tracking-[.12em] uppercase font-medium self-stretch" aria-label="Main">
+      <div class="has-mega self-stretch flex items-center">
+        <a class="nav-link" href="#collections" data-ar="المجموعات">Collections</a>
+        <div class="mega"><div class="max-w-[1400px] mx-auto px-5 py-8 grid grid-cols-2 lg:grid-cols-5 gap-8">
+          <div><h4 data-ar="نباتي وزهور">Botanical &amp; Floral</h4><a class="ml" href="#collections" data-ar="نباتات">Botanical</a><a class="ml" href="#collections" data-ar="زهور">Flowers</a><a class="ml" href="#collections" data-ar="أوراق شجر">Leaves</a><a class="ml" href="#collections" data-ar="استوائي">Tropical</a></div>
+          <div><h4 data-ar="طبيعة ومناظر">Landscapes &amp; Nature</h4><a class="ml" href="#collections" data-ar="غابات">Forest</a><a class="ml" href="#collections" data-ar="جبال">Mountain</a><a class="ml" href="#collections" data-ar="بحر">Ocean</a><a class="ml" href="#collections" data-ar="صحراء وكثبان">Desert &amp; Dunes</a></div>
+          <div><h4 data-ar="فن وتجريد">Art &amp; Abstract</h4><a class="ml" href="#collections" data-ar="تجريدي">Abstract</a><a class="ml" href="#collections" data-ar="آرت ديكو">Art Deco</a><a class="ml" href="#collections" data-ar="رخام">Marble</a><a class="ml" href="#collections" data-ar="خط عربي">Arabic Calligraphy</a></div>
+          <div><h4 data-ar="حسب الغرفة">By Room</h4><a class="ml" href="#collections" data-ar="غرفة معيشة">Living room</a><a class="ml" href="#collections" data-ar="غرفة نوم">Bedroom</a><a class="ml" href="#collections" data-ar="غرف الأطفال">Kids room</a><a class="ml" href="#collections" data-ar="فنادق ومطاعم">Hotels &amp; Restaurants</a></div>
+          <div class="flex flex-col gap-3">
+            <a href="#new" class="block relative h-[170px] overflow-hidden rounded-sm zoom"><img class="ph" data-u="1448375240586-882707db888b" alt=""><span class="ov" style="font-size:18px" data-ar="مجموعة جديدة">New collection</span></a>
+          </div>
+        </div></div>
+      </div>
+      <div class="self-stretch flex items-center"><a class="nav-link" href="#materials" data-ar="الخامات">Materials</a></div>
+      <div class="self-stretch flex items-center"><a class="nav-link" href="design.html" data-ar="صمّم جدارك">Custom Design</a></div>
+      <div class="self-stretch flex items-center"><a class="nav-link" href="#how" data-ar="طريقة العمل">How it works</a></div>
+      <div class="self-stretch flex items-center"><a class="nav-link" href="#projects" data-ar="أعمالنا">Projects</a></div>
+      <div class="self-stretch flex items-center"><a class="nav-link" href="#contact" data-ar="تواصل معنا">Contact</a></div>
+    </nav>
+    <div class="flex items-center gap-1">
+      <button id="searchBtn" class="ico" aria-label="Search"><svg viewBox="0 0 24 24" fill="none" stroke="#222" stroke-width="1.5" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button>
+      <button id="cartBtn" class="ico" aria-label="Cart"><svg viewBox="0 0 24 24" fill="none" stroke="#222" stroke-width="1.5" stroke-linejoin="round"><path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 016 0v2"/></svg><b class="cnt" id="cartCnt">0</b></button>
+      <button id="langBtn" class="ico" aria-label="Change language / تغيير اللغة"><svg viewBox="0 0 24 24" fill="none" stroke="#222" stroke-width="1.5" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg></button>
+      <a href="design.html" class="cta-h hidden xl:inline-flex"><span data-ar="صمّم جدارك">Design your wall</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      <button id="menuBtn" class="lg:hidden p-1" aria-label="Menu" aria-expanded="false"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#222" stroke-width="1.5"><path d="M3 7h18M3 12h18M3 17h18"/></svg></button>
+    </div>
+  </div>
+  <div id="mobileMenu" class="hidden lg:hidden border-t border-linen bg-cream">
+    <div class="px-5 py-4 flex flex-col text-[13px] tracking-[.12em] uppercase font-medium">
+      <a class="py-3 border-b border-linen" href="#collections" data-ar="المجموعات">Collections</a>
+      <a class="py-3 border-b border-linen" href="#materials" data-ar="الخامات">Materials</a>
+      <a class="py-3 border-b border-linen" href="design.html" data-ar="صمّم جدارك">Custom Design</a>
+      <a class="py-3 border-b border-linen" href="#how" data-ar="طريقة العمل">How it works</a>
+      <a class="py-3 border-b border-linen" href="#projects" data-ar="أعمالنا">Projects</a>
+      <a class="py-3" href="#contact" data-ar="تواصل معنا">Contact</a>
+    </div>
+  </div>
+</header>
+
+<div id="search" role="dialog" aria-label="Search">
+  <div class="w-full max-w-2xl">
+    <div class="flex items-center gap-3 border-b border-greige pb-3"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#F4F0E9" stroke-width="1.5"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="searchIn" class="flex-1 bg-transparent text-cream text-2xl font-serif outline-none placeholder:text-greige" placeholder="Search designs, styles, materials" data-ar-ph="ابحث عن تصميم أو أسلوب أو خامة"><button id="searchX" class="text-cream text-3xl" aria-label="Close">×</button></div>
+    <div class="mt-6 flex flex-wrap gap-2 text-sm"><a href="#collections" class="chip">Botanical</a><a href="#collections" class="chip">Forest</a><a href="#collections" class="chip">Abstract</a><a href="#materials" class="chip">Vinyl</a><a href="#materials" class="chip">Peel &amp; stick</a></div>
+  </div>
+</div>
+
+<div class="bg-charcoal text-cream">
+  <div class="max-w-[1400px] mx-auto px-5 py-3 grid grid-cols-1 sm:grid-cols-2 items-center gap-3 sm:gap-0">
+    <p class="text-center font-serif text-xl sm:border-e sm:border-taupe/60" data-ar="عرض نهاية الموسم · خصم ٢٥٪ على التصاميم المختارة">Season offer · 25% off selected designs</p>
+    <div class="flex justify-center gap-6 text-center" id="countdown" data-end="2026-12-01T23:59:59+02:00">
+      <div><b class="block font-serif text-3xl font-medium leading-none" id="cdD">00</b><span class="text-[11px] tracking-[.16em] uppercase text-greige" data-ar="يوم">days</span></div>
+      <div><b class="block font-serif text-3xl font-medium leading-none" id="cdH">00</b><span class="text-[11px] tracking-[.16em] uppercase text-greige" data-ar="ساعة">hours</span></div>
+      <div><b class="block font-serif text-3xl font-medium leading-none" id="cdM">00</b><span class="text-[11px] tracking-[.16em] uppercase text-greige" data-ar="دقيقة">minutes</span></div>
+      <div><b class="block font-serif text-3xl font-medium leading-none" id="cdS">00</b><span class="text-[11px] tracking-[.16em] uppercase text-greige" data-ar="ثانية">seconds</span></div>
+    </div>
+  </div>
+</div>
+
+<main id="top">
+
+<!-- 1. HERO -->
+<section class="hero relative min-h-[min(92vh,860px)] flex items-center justify-center text-center text-cream px-5 pt-10 pb-32 overflow-hidden">
+  <img class="hero-img" data-u="1618220179428-22790b461013" data-w="2000" data-eager alt=""><video id="heroVid" muted loop playsinline autoplay preload="metadata"><source src="assets/videos/hero.mp4" type="video/mp4"></video>
+  <div class="relative z-10 max-w-3xl rv">
+    <a href="#collections" class="glass inline-flex items-center gap-2 rounded-full px-4 py-2 text-[12px] tracking-[.14em] uppercase mb-6"><span class="w-2 h-2 rounded-full bg-lightbronze"></span><span data-ar="خصم ٢٥٪ على تصاميم مختارة">25% off selected designs</span></a>
+    <h1 class="font-serif font-medium text-[clamp(44px,8vw,100px)] leading-[1.05]" data-ar="فن على جدارك،<br>على مقاسك.">Art on your wall,<br>made to measure.</h1>
+    <p class="mt-6 text-lg text-linen max-w-xl mx-auto" data-ar="اختار من مجموعاتنا أو ارفع تصميمك، ونطبعه بالسنتيمتر على الخامة اللي تناسبك.">Choose from our collections or upload your own artwork. Printed to the centimetre on the material you select.</p>
+    <div class="mt-9 flex flex-wrap justify-center gap-3">
+      <a href="design.html" class="bg-cream text-charcoal text-[12px] tracking-[.16em] uppercase font-medium px-8 py-4 rounded-sm hover:bg-linen transition-colors" data-ar="صمّم جدارك">Design your wall</a>
+      <a href="#collections" class="border border-cream text-cream text-[12px] tracking-[.16em] uppercase font-medium px-8 py-4 rounded-sm hover:bg-cream hover:text-charcoal transition-colors" data-ar="تصفّح المجموعات">Explore collections</a>
+    </div>
+  </div>
+  <a href="#how" class="absolute z-10 bottom-8 inset-x-0 mx-auto w-fit hidden sm:block" aria-label="Scroll down"><span class="cue block"></span></a>
+  <button id="heroPP" class="glass absolute z-10 bottom-8 end-6 w-12 h-12 rounded-full flex items-center justify-center" aria-label="Pause video"><svg class="i-pause w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg><svg class="i-play w-5 h-5 hidden" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg></button>
+</section>
+
+<!-- 2. TRUST STRIP -->
+<section class="bg-white border-b border-linen">
+  <div class="max-w-[1400px] mx-auto px-5 py-8 grid grid-cols-2 lg:grid-cols-4 gap-6 text-center">
+    <div><svg class="mx-auto mb-2 w-7 h-7 text-bronze" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/></svg><b class="block font-serif text-lg font-medium" data-ar="مطبوع على مقاسك">Printed to your size</b><span class="text-sm text-umber" data-ar="بالسنتيمتر، عرض × طول">Width × length, to the centimetre</span></div>
+    <div><svg class="mx-auto mb-2 w-7 h-7 text-bronze" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="3" y="3" width="7.5" height="7.5"/><rect x="13.5" y="3" width="7.5" height="7.5"/><rect x="3" y="13.5" width="7.5" height="7.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5"/></svg><b class="block font-serif text-lg font-medium" data-ar="اختار خامتك">Choose your material</b><span class="text-sm text-umber" data-ar="نان وفن، استيكر، فينيل، كانفاس">Non-woven, peel &amp; stick, vinyl, canvas</span></div>
+    <div><svg class="mx-auto mb-2 w-7 h-7 text-bronze" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg><b class="block font-serif text-lg font-medium" data-ar="تصميمك أو تصميمنا">Your design or ours</b><span class="text-sm text-umber" data-ar="ارفع ملفك أو اختار من المجموعات">Upload a file or pick a collection</span></div>
+    <div><svg class="mx-auto mb-2 w-7 h-7 text-bronze" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4 5h16v11H9l-5 4z"/></svg><b class="block font-serif text-lg font-medium" data-ar="نأكد قبل الطباعة">We confirm first</b><span class="text-sm text-umber" data-ar="مراجعة المقاس والتصميم معاك">Size and artwork checked with you</span></div>
+  </div>
+</section>
+
+<!-- 3. COLLECTIONS + TOP SELLERS -->
+<section id="collections" class="py-14 px-5 max-w-[1500px] mx-auto">
+  <h2 class="font-serif font-medium text-[clamp(32px,4vw,48px)] mb-6 reveal" data-ar="أشهر الأقسام">Top Categories</h2>
+  <div class="grid md:grid-cols-2 gap-5">
+    <a href="design.html" class="reveal zoom block"><div class="relative aspect-[4/5] overflow-hidden"><img class="ph" data-u="1441974231531-c6227db76b6e" data-w="1400" alt="Nature"><span class="badge">25%</span></div><div class="flex justify-between items-center pt-4 text-lg"><span data-ar="طبيعة">Nature</span><span class="arrow text-2xl">→</span></div></a>
+    <a href="design.html" class="reveal zoom block"><div class="relative aspect-[4/5] overflow-hidden"><img class="ph" data-u="1586105251261-72a756497a11" data-w="1400" alt="Kids"><span class="badge">25%</span></div><div class="flex justify-between items-center pt-4 text-lg"><span data-ar="غرف الأطفال">Kids</span><span class="arrow text-2xl">→</span></div></a>
+  </div>
+
+  <div class="flex items-end justify-between mt-16 mb-6 reveal"><h2 class="font-serif font-medium text-[clamp(32px,4vw,48px)]" data-ar="الأكثر مبيعًا">Top Sellers</h2><a href="design.html" class="text-lg"><span data-ar="عرض الكل">Show all</span> <span class="arrow">→</span></a></div>
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+    <div class="reveal zoom"><div class="relative aspect-[4/5] overflow-hidden"><img class="ph" data-u="1616486338812-3dadae4b4ace" data-w="800" alt="Forest Calm"><img class="ph alt" data-u="1448375240586-882707db888b" data-w="800" alt=""><span class="badge sm">25%</span><button class="addc" data-add aria-label="Add to cart"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 016 0v2"/></svg></button></div><a href="design.html" class="block pt-4"><span class="font-serif text-xl" data-ar="هدوء الغابة">Forest Calm</span><span class="sw"><i style="background:#2F3E34"></i><i style="background:#6B7A5E"></i><i style="background:#B7B2A6"></i></span><br><b class="font-normal text-[#B3261E]">690 <span data-ar="جنيه/م²">EGP/m²</span></b> <s class="text-taupe text-sm">(920)</s></a></div>
+    <div class="reveal zoom"><div class="relative aspect-[4/5] overflow-hidden"><img class="ph" data-u="1540518614846-7eded433c457" data-w="800" alt="Misty Pines"><img class="ph alt" data-u="1441974231531-c6227db76b6e" data-w="800" alt=""><span class="badge sm">25%</span><button class="addc" data-add aria-label="Add to cart"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 016 0v2"/></svg></button></div><a href="design.html" class="block pt-4"><span class="font-serif text-xl" data-ar="صنوبر ضبابي">Misty Pines</span><span class="sw"><i style="background:#8B9A8C"></i><i style="background:#DCD6CB"></i><i style="background:#4A5A4E"></i></span><br><b class="font-normal text-[#B3261E]">640 <span data-ar="جنيه/م²">EGP/m²</span></b> <s class="text-taupe text-sm">(850)</s></a></div>
+    <div class="reveal zoom"><div class="relative aspect-[4/5] overflow-hidden"><img class="ph" data-u="1586105251261-72a756497a11" data-w="800" alt="Soft Dawn"><img class="ph alt" data-u="1522771739844-6a9f6d5f14af" data-w="800" alt=""><span class="badge sm">25%</span><button class="addc" data-add aria-label="Add to cart"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 016 0v2"/></svg></button></div><a href="design.html" class="block pt-4"><span class="font-serif text-xl" data-ar="فجر ناعم">Soft Dawn</span><span class="sw"><i style="background:#E8C4B8"></i><i style="background:#F4F0E9"></i><i style="background:#C19A6B"></i></span><br><b class="font-normal text-[#B3261E]">690 <span data-ar="جنيه/م²">EGP/m²</span></b> <s class="text-taupe text-sm">(920)</s></a></div>
+    <div class="reveal zoom"><div class="relative aspect-[4/5] overflow-hidden"><img class="ph" data-u="1618220179428-22790b461013" data-w="800" alt="Wild Fern"><img class="ph alt" data-u="1466781783364-36c955e42a7f" data-w="800" alt=""><span class="badge sm">25%</span><button class="addc" data-add aria-label="Add to cart"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 016 0v2"/></svg></button></div><a href="design.html" class="block pt-4"><span class="font-serif text-xl" data-ar="سرخس بري">Wild Fern</span><span class="sw"><i style="background:#3E5A44"></i><i style="background:#8AA07A"></i><i style="background:#222222"></i></span><br><b class="font-normal text-[#B3261E]">640 <span data-ar="جنيه/م²">EGP/m²</span></b> <s class="text-taupe text-sm">(850)</s></a></div>
+  </div>
+</section>
+
+<!-- 4. NEW COLLECTION -->
+<section id="new" class="grid lg:grid-cols-2 bg-white">
+  <div class="flex items-center justify-center px-8 py-16 lg:py-0 text-center order-2 lg:order-1">
+    <div class="max-w-md reveal">
+      <p class="text-[15px] tracking-[.1em] uppercase mb-3" data-ar="مجموعة جديدة">New collection</p>
+      <h2 class="font-serif font-medium text-[clamp(38px,5vw,64px)] leading-[1.05] uppercase" data-ar="سيرفس أتيليه">Surface Atelier</h2>
+      <p class="mt-5 text-umber text-lg" data-ar="مستوحاة من جمال العمارة، تجلب أشكالاً هندسية وخطوطاً جريئة وتعبيراً فنياً إلى جدرانك.">Inspired by the beauty of architecture, Surface Atelier brings geometric forms, striking lines and artistic expression to your walls.</p>
+      <a href="design.html" class="btn mt-8" data-ar="اكتشف المجموعة">Explore the collection</a>
+    </div>
+  </div>
+  <div class="h-[520px] lg:h-[80vh] overflow-hidden order-1 lg:order-2"><img class="ph" data-u="1448375240586-882707db888b" alt="Surface Atelier"></div>
+</section>
+
+<!-- 3D ROOM (scroll-driven) -->
+<section id="room" class="bg-charcoal text-cream" style="height:320vh">
+  <div class="room-stick">
+    <div class="scene" id="roomScene"><div class="room" id="room3d" data-d="0"><div class="wl bk"><i></i><i></i><i></i></div><div class="wl lf"><i></i><i></i><i></i></div><div class="wl rt"><i></i><i></i><i></i></div><div class="wl fl"></div><div class="wl cl"></div></div></div>
+    <div class="rtxt"><div class="max-w-[1400px] mx-auto">
+      <p class="eyebrow !text-lightbronze" data-ar="شوف جدارك ثلاثي الأبعاد">See it in 3D</p>
+      <div class="rcw"><div class="rc on"><p class="text-lightbronze font-serif text-lg">01 / 03</p><h3 class="font-serif text-3xl sm:text-4xl font-medium" data-ar="هدوء الغابة">Forest Calm</h3><p class="text-greige mt-1" data-ar="ألوان خضراء عميقة تلف الغرفة كلها.">Deep greens that wrap the whole room.</p></div><div class="rc"><p class="text-lightbronze font-serif text-lg">02 / 03</p><h3 class="font-serif text-3xl sm:text-4xl font-medium" data-ar="سيرفس أتيليه">Surface Atelier</h3><p class="text-greige mt-1" data-ar="أشكال هندسية وخطوط فنية جريئة.">Bold geometry and artistic lines.</p></div><div class="rc"><p class="text-lightbronze font-serif text-lg">03 / 03</p><h3 class="font-serif text-3xl sm:text-4xl font-medium" data-ar="كثبان الصحراء">Desert Dune</h3><p class="text-greige mt-1" data-ar="درجات رملية دافئة ومنحوتة.">Warm, sculpted sand tones.</p></div></div>
+      <div id="rbar"><i></i></div>
+    </div></div>
+  </div>
+</section>
+
+<!-- 5. MATERIALS -->
+<section id="materials" class="py-14 bg-cream">
+  <div class="max-w-[1400px] mx-auto px-5 mb-8 reveal"><p class="eyebrow" data-ar="خاماتنا">Materials</p><h2 class="font-serif font-medium text-[clamp(32px,4.5vw,52px)] leading-[1.1]" data-ar="منتجاتنا">Our Products</h2></div>
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-1">
+    <a href="design.html" class="zoom block bg-white"><div class="h-[300px] lg:h-[440px] overflow-hidden"><img class="ph" data-u="1555041469-a586c61ea9bc" alt=""></div><div class="p-5"><div class="flex justify-between"><span class="font-serif text-xl" data-ar="نان وفن">Non-woven</span><span class="arrow text-bronze">→</span></div><p class="text-sm text-umber" data-ar="الأكثر استخدامًا للجدران الكاملة">Our most popular, for full walls</p></div></a>
+    <a href="design.html" class="zoom block bg-white"><div class="h-[300px] lg:h-[440px] overflow-hidden"><img class="ph" data-u="1522771739844-6a9f6d5f14af" alt=""></div><div class="p-5"><div class="flex justify-between"><span class="font-serif text-xl" data-ar="استيكر لاصق">Peel &amp; stick</span><span class="arrow text-bronze">→</span></div><p class="text-sm text-umber" data-ar="تركيب سهل وبدون أدوات">Easy to apply, no paste</p></div></a>
+    <a href="design.html" class="zoom block bg-white"><div class="h-[300px] lg:h-[440px] overflow-hidden"><img class="ph" data-u="1560448204-e02f11c3d0e2" alt=""></div><div class="p-5"><div class="flex justify-between"><span class="font-serif text-xl" data-ar="فينيل">Vinyl</span><span class="arrow text-bronze">→</span></div><p class="text-sm text-umber" data-ar="مقاوم وسهل التنظيف">Durable and easy to clean</p></div></a>
+    <a href="design.html" class="zoom block bg-white"><div class="h-[300px] lg:h-[440px] overflow-hidden"><img class="ph" data-u="1519710164239-da123dc03ef4" alt=""></div><div class="p-5"><div class="flex justify-between"><span class="font-serif text-xl" data-ar="كانفاس بملمس">Textured canvas</span><span class="arrow text-bronze">→</span></div><p class="text-sm text-umber" data-ar="ملمس فني يبرز الأبعاد">An artful texture with relief</p></div></a>
+  </div>
+</section>
+
+<!-- 6. HOW IT WORKS -->
+<section id="how" class="py-16 bg-charcoal text-cream">
+  <div class="max-w-[1400px] mx-auto px-5">
+    <div class="reveal mb-12 flex flex-col md:flex-row md:items-end md:justify-between gap-6">
+      <div><p class="eyebrow !text-lightbronze" data-ar="طريقة العمل">How it works</p><h2 class="font-serif font-medium text-[clamp(34px,5vw,56px)] leading-[1.1]" data-ar="ثلاث خطوات بسيطة">Three simple steps</h2></div>
+      <a href="design.html" class="inline-block self-start md:self-auto bg-cream text-charcoal text-[12px] tracking-[.16em] uppercase font-medium px-8 py-4 rounded-sm hover:bg-lightbronze transition-colors" data-ar="ابدأ جدارك">Start your wall</a>
+    </div>
+    <div class="relative reveal">
+      <div class="stepline hidden md:block"><i></i></div>
+      <div class="grid md:grid-cols-3 gap-12 md:gap-8">
+        <div><div class="node">01</div><div class="zoom relative aspect-[4/3] overflow-hidden mt-8"><img class="ph" data-u="1541701494587-cb58502866ab" data-w="900" alt=""></div><h3 class="font-serif text-3xl font-medium mt-5" data-ar="اختار">Choose</h3><p class="text-greige mt-2 max-w-sm" data-ar="اختار مجموعة أو ارفع تصميمك الخاص.">Pick a collection or upload your own artwork.</p></div>
+        <div><div class="node">02</div><div class="zoom relative aspect-[4/3] overflow-hidden mt-8"><img class="ph" data-u="1513694203232-719a280e022f" data-w="900" alt=""></div><h3 class="font-serif text-3xl font-medium mt-5" data-ar="قِس">Measure</h3><p class="text-greige mt-2 max-w-sm" data-ar="اكتب عرض وطول الجدار. هنأكد معاك قبل الطباعة.">Enter the wall's width and length. We confirm before printing.</p></div>
+        <div><div class="node">03</div><div class="zoom relative aspect-[4/3] overflow-hidden mt-8"><img class="ph" data-u="1600585154340-be6161a56a0c" data-w="900" alt=""></div><h3 class="font-serif text-3xl font-medium mt-5" data-ar="نطبع ونوصّل">We print &amp; deliver</h3><p class="text-greige mt-2 max-w-sm" data-ar="مطبوع على المقاس وعلى الخامة اللي اخترتها.">Printed to size on the material you selected.</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- BEFORE / AFTER -->
+<section id="before-after" class="py-14 bg-cream">
+  <div class="max-w-[1400px] mx-auto px-5">
+    <div class="reveal mb-8"><p class="eyebrow" data-ar="قبل وبعد">Before &amp; After</p><h2 class="font-serif font-medium text-[clamp(34px,5vw,56px)] leading-[1.1]" data-ar="اسحب وشوف الفرق">Drag to see the difference</h2></div>
+    <div class="grid md:grid-cols-2 gap-5">
+      <div class="reveal"><div class="ba" dir="ltr"><img data-u="1560448204-e02f11c3d0e2" data-w="1200" alt=""><div class="ba-b"><img data-u="1522771739844-6a9f6d5f14af" data-w="1200" alt=""></div><span class="lb" style="left:14px">Before</span><span class="lb" style="right:14px">After</span><span class="ba-h"></span><input type="range" min="0" max="100" value="50" aria-label="Before and after"></div><p class="mt-3 font-serif text-xl" data-ar="غرفة معيشة · نان وفن">Living room · Non-woven</p></div>
+      <div class="reveal"><div class="ba" dir="ltr"><img data-u="1616486338812-3dadae4b4ace" data-w="1200" alt=""><div class="ba-b"><img data-u="1513694203232-719a280e022f" data-w="1200" alt=""></div><span class="lb" style="left:14px">Before</span><span class="lb" style="right:14px">After</span><span class="ba-h"></span><input type="range" min="0" max="100" value="50" aria-label="Before and after"></div><p class="mt-3 font-serif text-xl" data-ar="غرفة نوم · فينيل">Bedroom · Vinyl</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- 7. PROJECTS -->
+<section id="projects" class="py-14 bg-white">
+  <div class="max-w-[1600px] mx-auto px-5">
+    <div class="reveal mb-8"><p class="eyebrow" data-ar="أعمالنا">Projects</p><h2 class="font-serif font-medium text-[clamp(34px,5vw,56px)] leading-[1.1]" data-ar="جدران حقيقية، عملاء حقيقيين">Real walls, real spaces</h2><p class="text-umber mt-2" data-ar="صور وفيديوهات من بيوت عملائنا.">Photos and videos from our clients' homes.</p></div>
+    <div class="grid grid-cols-2 lg:grid-cols-[1.7fr_1fr_1fr] gap-4 lg:gap-5">
+      <figure class="tile reveal col-span-2 lg:col-span-1 aspect-square lg:aspect-auto lg:h-[1000px]" data-src="assets/videos/project-1.mp4"><img class="ph" data-u="1616486338812-3dadae4b4ace" data-w="1600" alt=""><video muted loop playsinline preload="none"></video><span class="sh"></span><span class="hd">@villa.newcairo</span><button class="pp" aria-label="Play or pause"><svg class="i-pause" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg><svg class="i-play" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg></button><a href="design.html" class="shop" data-ar="تسوّق هذا الورق">Shop this wallpaper</a></figure>
+      <div class="contents lg:grid lg:grid-rows-[5fr_6fr] lg:gap-5 lg:h-[1000px]">
+        <figure class="tile reveal aspect-[4/5] lg:aspect-auto"><img class="ph" data-u="1466781783364-36c955e42a7f" data-w="900" alt=""><span class="sh"></span><span class="hd">@botanical.home</span><a href="design.html" class="shop" data-ar="تسوّق هذا الورق">Shop this wallpaper</a></figure>
+        <figure class="tile reveal aspect-[4/5] lg:aspect-auto"><img class="ph" data-u="1540518614846-7eded433c457" data-w="900" alt=""><span class="sh"></span><span class="hd">@bedroom.stories</span><a href="design.html" class="shop" data-ar="تسوّق هذا الورق">Shop this wallpaper</a></figure>
+      </div>
+      <div class="contents lg:grid lg:grid-rows-[7fr_5fr] lg:gap-5 lg:h-[1000px]">
+        <figure class="tile reveal aspect-[4/5] lg:aspect-auto" data-src="assets/videos/project-2.mp4"><img class="ph" data-u="1600210492486-724fe5c67fb0" data-w="900" alt=""><video muted loop playsinline preload="none"></video><span class="sh"></span><span class="hd">@office.zayed</span><button class="pp" aria-label="Play or pause"><svg class="i-pause" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg><svg class="i-play" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg></button><a href="design.html" class="shop" data-ar="تسوّق هذا الورق">Shop this wallpaper</a></figure>
+        <figure class="tile reveal aspect-[4/5] lg:aspect-auto"><img class="ph" data-u="1631679706909-1844bbd07221" data-w="900" alt=""><span class="sh"></span><span class="hd">@hotel.suite</span><a href="design.html" class="shop" data-ar="تسوّق هذا الورق">Shop this wallpaper</a></figure>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- REELS -->
+<section id="reels" class="relative py-16 bg-ink text-cream overflow-hidden">
+  <div class="rglow"></div>
+  <div class="relative max-w-[1400px] mx-auto px-5 flex flex-col md:flex-row md:items-end md:justify-between gap-6 reveal">
+    <div><p class="eyebrow !text-lightbronze" data-ar="تابعنا على انستجرام">Follow us on Instagram</p><h2 class="font-serif font-medium text-[clamp(38px,6vw,76px)] leading-[1.05]">@graywalls</h2><p class="text-greige mt-2" data-ar="فيديوهات التركيب وجدران عملائنا. اسحب وشوف.">Installation videos and client walls. Swipe to watch.</p></div>
+    <div class="flex items-center gap-3">
+      <a href="#" class="cta-h !bg-cream !text-charcoal"><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".8" fill="currentColor"/></svg><span data-ar="تابعنا">Follow</span></a>
+      <button class="tnav !border-cream !text-cream hover:!bg-cream hover:!text-charcoal" id="rmute" aria-label="Sound"><svg class="m-off" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9zM17 9l4 6M21 9l-4 6"/></svg><svg class="m-on hidden" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9zM16.500 8.500a5 5 0 010 7M19 6a8.500 8.500 0 010 12"/></svg></button>
+      <button class="tnav !border-cream !text-cream hover:!bg-cream hover:!text-charcoal" id="rPrev" aria-label="Previous"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
+      <button class="tnav !border-cream !text-cream hover:!bg-cream hover:!text-charcoal" id="rNext" aria-label="Next"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+    </div>
+  </div>
+  <div class="rl-s relative" id="rs"><article class="reel" data-src="assets/videos/reel-1.mp4"><img class="ph" data-u="1618220179428-22790b461013" data-w="600" alt=""><video muted loop playsinline preload="none"></video><span class="rsh"></span><span class="rpg"><i></i></span><div class="rtop"><span class="rav"><i></i></span><b class="font-medium">@graywalls</b><span class="rf" data-ar="تابع">Follow</span></div><span class="pi"><svg viewBox="0 0 24 24" fill="#F4F0E9"><path d="M7 4.5v15l13-7.5z"/></svg></span><div class="rbot"><p class="font-serif text-xl leading-snug" data-ar="كشف غرفة المعيشة">Living room reveal</p><a href="design.html" class="rshop"><span data-ar="تسوّق هذا الورق">Shop this wallpaper</span><span class="arrow">→</span></a></div></article><article class="reel" data-src="assets/videos/reel-2.mp4"><img class="ph" data-u="1441974231531-c6227db76b6e" data-w="600" alt=""><video muted loop playsinline preload="none"></video><span class="rsh"></span><span class="rpg"><i></i></span><div class="rtop"><span class="rav"><i></i></span><b class="font-medium">@graywalls</b><span class="rf" data-ar="تابع">Follow</span></div><span class="pi"><svg viewBox="0 0 24 24" fill="#F4F0E9"><path d="M7 4.5v15l13-7.5z"/></svg></span><div class="rbot"><p class="font-serif text-xl leading-snug" data-ar="جدار الغابة بعد التركيب">Forest wall, installed</p><a href="design.html" class="rshop"><span data-ar="تسوّق هذا الورق">Shop this wallpaper</span><span class="arrow">→</span></a></div></article><article class="reel" data-src="assets/videos/reel-3.mp4"><img class="ph" data-u="1586105251261-72a756497a11" data-w="600" alt=""><video muted loop playsinline preload="none"></video><span class="rsh"></span><span class="rpg"><i></i></span><div class="rtop"><span class="rav"><i></i></span><b class="font-medium">@kids.room</b><span class="rf" data-ar="تابع">Follow</span></div><span class="pi"><svg viewBox="0 0 24 24" fill="#F4F0E9"><path d="M7 4.5v15l13-7.5z"/></svg></span><div class="rbot"><p class="font-serif text-xl leading-snug" data-ar="تحويل غرفة أطفال">Kids room makeover</p><a href="design.html" class="rshop"><span data-ar="تسوّق هذا الورق">Shop this wallpaper</span><span class="arrow">→</span></a></div></article><article class="reel" data-src="assets/videos/reel-4.mp4"><img class="ph" data-u="1541701494587-cb58502866ab" data-w="600" alt=""><video muted loop playsinline preload="none"></video><span class="rsh"></span><span class="rpg"><i></i></span><div class="rtop"><span class="rav"><i></i></span><b class="font-medium">@graywalls</b><span class="rf" data-ar="تابع">Follow</span></div><span class="pi"><svg viewBox="0 0 24 24" fill="#F4F0E9"><path d="M7 4.5v15l13-7.5z"/></svg></span><div class="rbot"><p class="font-serif text-xl leading-snug" data-ar="جدار تجريدي مميز">Abstract feature wall</p><a href="design.html" class="rshop"><span data-ar="تسوّق هذا الورق">Shop this wallpaper</span><span class="arrow">→</span></a></div></article><article class="reel" data-src="assets/videos/reel-5.mp4"><img class="ph" data-u="1566073771259-6a8506099945" data-w="600" alt=""><video muted loop playsinline preload="none"></video><span class="rsh"></span><span class="rpg"><i></i></span><div class="rtop"><span class="rav"><i></i></span><b class="font-medium">@hotel.suite</b><span class="rf" data-ar="تابع">Follow</span></div><span class="pi"><svg viewBox="0 0 24 24" fill="#F4F0E9"><path d="M7 4.5v15l13-7.5z"/></svg></span><div class="rbot"><p class="font-serif text-xl leading-snug" data-ar="جناح فندق مميز">Hotel suite statement</p><a href="design.html" class="rshop"><span data-ar="تسوّق هذا الورق">Shop this wallpaper</span><span class="arrow">→</span></a></div></article><article class="reel" data-src="assets/videos/reel-6.mp4"><img class="ph" data-u="1616486338812-3dadae4b4ace" data-w="600" alt=""><video muted loop playsinline preload="none"></video><span class="rsh"></span><span class="rpg"><i></i></span><div class="rtop"><span class="rav"><i></i></span><b class="font-medium">@bedroom.stories</b><span class="rf" data-ar="تابع">Follow</span></div><span class="pi"><svg viewBox="0 0 24 24" fill="#F4F0E9"><path d="M7 4.5v15l13-7.5z"/></svg></span><div class="rbot"><p class="font-serif text-xl leading-snug" data-ar="غرفة نوم في عصرية واحدة">Bedroom in one afternoon</p><a href="design.html" class="rshop"><span data-ar="تسوّق هذا الورق">Shop this wallpaper</span><span class="arrow">→</span></a></div></article></div>
+</section>
+
+<!-- 8. REVIEWS -->
+<section id="reviews" class="py-14 overflow-hidden">
+  <div class="max-w-[1400px] mx-auto px-5 mb-8 flex items-end justify-between gap-6 reveal">
+    <div><p class="eyebrow" data-ar="آراء العملاء">Reviews</p><h2 class="font-serif font-medium text-[clamp(32px,4.5vw,52px)] leading-[1.1]" data-ar="اللي قالوه عننا">What clients say</h2></div>
+    <div class="flex gap-2 shrink-0"><button class="tnav" id="tPrev" aria-label="Previous"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button><button class="tnav" id="tNext" aria-label="Next"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>
+  </div>
+  <div class="ts" id="ts"><figure class="tc reveal bg-linen text-charcoal"><div><span class="qm">“</span><q data-ar="الجدار طلع بالمللي على مقاسنا. التركيب خد بعد ظهر واحد.">The wall came out exactly to our measurements. Installation took one afternoon.</q></div><div><div class="mt-6 mb-4"><span class="stars"></span></div><figcaption class="flex items-center gap-3"><span class="av bg-charcoal text-cream">M</span><span class="leading-tight"><b class="block font-medium">Villa owner · New Cairo</b><span class="pill mt-2" data-ar="نان وفن">Non-woven</span></span></figcaption></div></figure><figure class="tc reveal bg-charcoal text-cream"><div><span class="qm">“</span><q data-ar="أكدوا معانا التصميم قبل الطباعة، والألوان طلعت زي ما اتفقنا.">They confirmed the artwork with us before printing, and the colours matched.</q></div><div><div class="mt-6 mb-4"><span class="stars"></span></div><figcaption class="flex items-center gap-3"><span class="av bg-lightbronze text-charcoal">S</span><span class="leading-tight"><b class="block font-medium">Interior designer · Cairo</b><span class="pill mt-2" data-ar="فينيل">Vinyl</span></span></figcaption></div></figure><figure class="tc reveal bg-bronze text-cream"><div><span class="qm">“</span><q data-ar="أوضة الأطفال بقت مكان تاني خالص. وسهلة التنظيف كمان.">Our kids room feels like a different place. Easy to clean too.</q></div><div><div class="mt-6 mb-4"><span class="stars"></span></div><figcaption class="flex items-center gap-3"><span class="av bg-cream text-bronze">N</span><span class="leading-tight"><b class="block font-medium">Parent · Sheikh Zayed</b><span class="pill mt-2" data-ar="استيكر لاصق">Peel &amp; stick</span></span></figcaption></div></figure><figure class="tc reveal bg-greige text-charcoal"><div><span class="qm">“</span><q data-ar="جناح الفندق كان محتاج جدار مميز. والملمس ثلاثي الأبعاد بيطلع حلو في التصوير.">Our hotel suite needed a statement wall. The 3D texture photographs beautifully.</q></div><div><div class="mt-6 mb-4"><span class="stars"></span></div><figcaption class="flex items-center gap-3"><span class="av bg-charcoal text-cream">A</span><span class="leading-tight"><b class="block font-medium">Hotel manager · Red Sea</b><span class="pill mt-2" data-ar="كانفاس بملمس">Textured canvas</span></span></figcaption></div></figure><figure class="tc reveal bg-cream text-charcoal border border-linen"><div><span class="qm">“</span><q data-ar="ردود سريعة على الواتساب وعرض سعر واضح. من غير مفاجآت.">Fast replies on WhatsApp and a clear quote. No surprises.</q></div><div><div class="mt-6 mb-4"><span class="stars"></span></div><figcaption class="flex items-center gap-3"><span class="av bg-bronze text-cream">K</span><span class="leading-tight"><b class="block font-medium">Office owner · Giza</b><span class="pill mt-2" data-ar="فينيل">Vinyl</span></span></figcaption></div></figure></div>
+</section>
+
+</main>
+
+<!-- FOOTER -->
+<footer id="contact" class="bg-charcoal text-greige">
+  <div class="grid lg:grid-cols-2">
+    <div class="fphoto flex items-end p-8 sm:p-12 text-cream">
+      <img data-u="1616486338812-3dadae4b4ace" data-w="1400" alt="">
+      <div class="w-full max-w-lg">
+        <h2 class="font-serif font-medium text-[clamp(30px,4vw,48px)] leading-[1.1]" data-ar="خلينا نبدأ جدارك الجاي">Let's begin your next wall</h2>
+        <p class="mt-3 text-linen" data-ar="سيب إيميلك ونبعتلك مجموعاتنا الجديدة وأفكار للتصميم. من غير إزعاج.">Leave your email for new collections and design ideas. Never noisy.</p>
+        <form id="newsForm" class="mt-6 flex flex-col sm:flex-row gap-3" novalidate>
+          <label for="email" class="sr-only">Email</label>
+          <input id="email" type="email" placeholder="you@email.com" data-ar-ph="إيميلك" class="field flex-1" dir="ltr">
+          <button type="submit" class="bg-cream text-charcoal text-[12px] tracking-[.16em] uppercase font-medium px-7 py-4 rounded-sm hover:bg-lightbronze transition-colors" data-ar="اشترك">Subscribe</button>
+        </form>
+        <p id="newsMsg" class="mt-3 text-sm text-lightbronze min-h-[1.25rem]" role="status"></p>
+      </div>
+    </div>
+    <div class="px-8 sm:px-12 py-12 flex flex-col justify-between gap-10 text-sm">
+      <div class="grid gap-5">
+        <div class="flex items-center gap-4"><svg class="w-7 h-7 text-lightbronze shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7z"/><circle cx="7" cy="17.5" r="1.5"/><circle cx="17" cy="17.5" r="1.5"/></svg><div><b class="block text-cream font-medium" data-ar="توصيل لكل مصر">Delivery across Egypt</b><span data-ar="لحد باب البيت">Right to your door</span></div></div>
+        <div class="flex items-center gap-4"><svg class="w-7 h-7 text-lightbronze shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 17L17 3l4 4L7 21z"/></svg><div><b class="block text-cream font-medium" data-ar="مطبوع على مقاسك">Made to measure</b><span data-ar="بالسنتيمتر">To the centimetre</span></div></div>
+        <div class="flex items-center gap-4"><svg class="w-7 h-7 text-lightbronze shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4 5h16v11H9l-5 4z"/></svg><div><b class="block text-cream font-medium" data-ar="دعم على الواتساب">WhatsApp support</b><span data-ar="نرد عليك بسرعة">We reply fast</span></div></div>
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-3 gap-8 pt-8 border-t border-ink">
+        <div><b class="foot-h" data-ar="تسوّق">Shop</b><a class="foot-a" href="#collections" data-ar="المجموعات">Collections</a><a class="foot-a" href="#materials" data-ar="الخامات">Materials</a><a class="foot-a" href="design.html" data-ar="صمّم جدارك">Custom Design</a></div>
+        <div><b class="foot-h" data-ar="الشركة">Company</b><a class="foot-a" href="#how" data-ar="طريقة العمل">How it works</a><a class="foot-a" href="#projects" data-ar="أعمالنا">Projects</a><a class="foot-a" href="#reviews" data-ar="آراء العملاء">Reviews</a></div>
+        <div class="col-span-2 sm:col-span-1"><b class="foot-h" data-ar="تواصل معنا">Contact</b><a class="foot-a" href="mailto:hello@graywalls.com" dir="ltr" style="text-align:start">hello@graywalls.com</a><a class="foot-a" href="tel:+20000000000" dir="ltr" style="text-align:start">+20 000 000 0000</a><span class="foot-a" data-ar="القاهرة · كل يوم ١٠ص – ٨م">Cairo · Daily 10am – 8pm</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="border-t border-ink">
+    <div class="max-w-[1400px] mx-auto px-5 py-5 flex flex-col md:flex-row justify-between items-center gap-4 text-[12px] text-taupe">
+      <img src="logo/gray-walls-logo-cream.svg" alt="Gray Walls" class="h-10 w-auto">
+      <div class="flex gap-3">
+        <a class="soc" href="#" aria-label="Instagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".8" fill="currentColor"/></svg></a>
+        <a class="soc" href="#" aria-label="Facebook"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M14 8V6.5c0-.8.3-1.2 1.3-1.2H17V2h-2.6C11.6 2 10 3.7 10 6.2V8H8v3.3h2V22h4V11.3h2.7L17 8z"/></svg></a>
+        <a class="soc" href="#" aria-label="TikTok"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M16.5 2h-3.2v12.4a2.6 2.6 0 11-2.6-2.6c.3 0 .5 0 .8.1V8.6a5.8 5.8 0 105 5.8V8.2a7 7 0 004 1.3V6.3a4 4 0 01-4-4.3z"/></svg></a>
+        <a class="soc" href="https://wa.me/20000000000" aria-label="WhatsApp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 21l1.5-4.5A8.5 8.5 0 1112 20.5a8.5 8.5 0 01-4-1z"/><path d="M9 8.5c0 3.5 3 6.5 6.5 6.5l1-1.5-2-1-1 .7a4 4 0 01-2-2l.7-1-1-2z" fill="currentColor"/></svg></a>
+      </div>
+      <span class="flex items-center gap-5">© <span id="year"></span> Gray Walls<a href="#" class="hover:text-cream" data-ar="الخصوصية">Privacy</a><a href="#" class="hover:text-cream" data-ar="الشروط">Terms</a><a href="#top" class="top" aria-label="Back to top"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></a></span>
+    </div>
+  </div>
+</footer>
+
+<div id="floatCta" class="fixed bottom-5 end-5 z-40 flex flex-col gap-3 opacity-0 pointer-events-none translate-y-3 transition-all">
+  <a href="https://wa.me/20000000000" class="fab bg-[#25D366] text-white" aria-label="WhatsApp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 21l1.5-4.5A8.5 8.5 0 1112 20.5a8.5 8.5 0 01-4-1z"/><path d="M9 8.5c0 3.5 3 6.5 6.5 6.5l1-1.5-2-1-1 .7a4 4 0 01-2-2l.7-1-1-2z" fill="currentColor"/></svg></a>
+  <a href="design.html" class="fab bg-charcoal text-cream" aria-label="Design your wall"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/></svg></a>
+</div>
+
+<script>
+(function(){
+var $=function(s,c){return(c||document).querySelector(s)};
+var $$=function(s,c){return Array.prototype.slice.call((c||document).querySelectorAll(s))};
+
+/* Images */
+$$('img[data-u]').forEach(function(im){
+  var w=im.getAttribute('data-w')||'1200';
+  im.loading=im.hasAttribute('data-eager')?'eager':'lazy';
+  im.onerror=function(){im.onerror=null;im.src='assets/wall-art-hires.jpg'};
+  im.src='https://images.unsplash.com/photo-'+im.getAttribute('data-u')+'?auto=format&fit=crop&w='+w+'&q=70';
+});
+
+/* Header shrink + floating buttons */
+var header=$('#header'),inner=$('#headerInner'),logo=$('#logoFull'),floatCta=$('#floatCta');
+var fullLogo='logo/gray-walls-logo-charcoal.svg',monoLogo='logo/gray-walls-G-charcoal.png',isMono=false;
+function onScroll(){
+  var y=window.scrollY||0,small=y>80;
+  inner.classList.toggle('shrunk',small);
+  header.classList.toggle('shrunk',small);
+  if(small!==isMono){isMono=small;if(logo){logo.src=small?monoLogo:fullLogo;logo.classList.toggle('shrunk-logo',small)}}
+  floatCta.classList.toggle('show',y>600);
+}
+window.addEventListener('scroll',onScroll,{passive:true});onScroll();
+
+/* Mobile menu */
+var menuBtn=$('#menuBtn'),menu=$('#mobileMenu');
+menuBtn.addEventListener('click',function(){var open=menu.classList.toggle('hidden')===false;menuBtn.setAttribute('aria-expanded',String(open))});
+$$('a',menu).forEach(function(a){a.addEventListener('click',function(){menu.classList.add('hidden');menuBtn.setAttribute('aria-expanded','false')})});
+
+/* Search */
+var sr=$('#search'),si=$('#searchIn');
+function openS(){sr.classList.add('open');setTimeout(function(){si.focus()},50)}
+function closeS(){sr.classList.remove('open')}
+$('#searchBtn').addEventListener('click',openS);$('#searchX').addEventListener('click',closeS);
+sr.addEventListener('click',function(e){if(e.target===sr)closeS()});
+$$('a',sr).forEach(function(a){a.addEventListener('click',closeS)});
+document.addEventListener('keydown',function(e){if(e.key==='Escape')closeS()});
+
+/* Cart */
+var cnt=0,cc=$('#cartCnt');
+$('#cartBtn').addEventListener('click',function(){location.href='design.html'});
+$$('[data-add]').forEach(function(b){b.addEventListener('click',function(e){e.preventDefault();e.stopPropagation();cnt++;cc.textContent=cnt;cc.animate([{transform:'scale(1)'},{transform:'scale(1.5)'},{transform:'scale(1)'}],{duration:350})})});
+
+/* Countdown */
+var cd=$('#countdown'),end=new Date(cd.getAttribute('data-end')).getTime();
+var cdEls={D:$('#cdD'),H:$('#cdH'),M:$('#cdM'),S:$('#cdS')};
+function pad(n){return n<10?'0'+n:''+n}
+function tick(){
+  var d=Math.max(0,end-Date.now()),s=Math.floor(d/1000);
+  cdEls.D.textContent=pad(Math.floor(s/86400));cdEls.H.textContent=pad(Math.floor(s%86400/3600));
+  cdEls.M.textContent=pad(Math.floor(s%3600/60));cdEls.S.textContent=pad(s%60);
+  if(d===0){cd.parentNode.parentNode.style.display='none';clearInterval(timer)}
+}
+var timer=setInterval(tick,1000);tick();
+
+/* Language (EN / AR) */
+var lang='en',langBtn=$('#langBtn');
+$$('[data-ar]').forEach(function(el){el.setAttribute('data-en',el.innerHTML)});
+$$('[data-ar-ph]').forEach(function(el){el.setAttribute('data-en-ph',el.getAttribute('placeholder'))});
+function setLang(l){
+  lang=l;var ar=l==='ar';
+  document.documentElement.lang=l;document.documentElement.dir=ar?'rtl':'ltr';
+  $$('[data-ar]').forEach(function(el){el.innerHTML=el.getAttribute(ar?'data-ar':'data-en')});
+  $$('[data-ar-ph]').forEach(function(el){el.setAttribute('placeholder',el.getAttribute(ar?'data-ar-ph':'data-en-ph'))});
+  langBtn.setAttribute('title',ar?'English':'عربي');
+  try{localStorage.setItem('gw-lang',l)}catch(e){}
+}
+langBtn.addEventListener('click',function(){setLang(lang==='en'?'ar':'en')});
+
+/* Reveal on scroll */
+var io='IntersectionObserver' in window?new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}})},{threshold:.1}):null;
+$$('.reveal,.stepline').forEach(function(el){io?io.observe(el):el.classList.add('in')});
+$$('.reveal').forEach(function(el){var i=Array.prototype.indexOf.call(el.parentNode.children,el);el.style.setProperty('--i',Math.min(i,6))});
+
+/* Newsletter (footer) */
+$('#newsForm').addEventListener('submit',function(e){
+  e.preventDefault();
+  var v=$('#email').value.trim(),ar=lang==='ar',m=$('#newsMsg');
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)){m.textContent=ar?'اكتب إيميل صحيح.':'Please enter a valid email.';return}
+  m.textContent=ar?'شكرًا. تم الاشتراك.':'Thank you. You are subscribed.';e.target.reset();
+});
+
+/* Project videos */
+var tiles=$$('.tile[data-src]');
+function vPlay(t){var v=t.querySelector('video');if(!v)return;if(!v.src){v.src=t.getAttribute('data-src');v.onerror=function(){v.removeAttribute('src')}}var pr=v.play();if(pr&&pr.then)pr.then(function(){t.classList.add('vis','pl')}).catch(function(){})}
+function vPause(t){var v=t.querySelector('video');if(v&&v.src){v.pause()}t.classList.remove('pl')}
+var vio='IntersectionObserver' in window?new IntersectionObserver(function(es){es.forEach(function(e){var t=e.target;if(e.isIntersecting){if(!t._m)vPlay(t)}else vPause(t)})},{threshold:.5}):null;
+tiles.forEach(function(t){vio&&vio.observe(t);var b=t.querySelector('.pp');b&&b.addEventListener('click',function(){if(t.classList.contains('pl')){t._m=true;vPause(t)}else{t._m=false;vPlay(t)}})});
+
+/* Hero video */
+var hv=$('#heroVid'),hp=$('#heroPP');
+if(hv){
+  hv.addEventListener('playing',function(){hv.classList.add('on')});
+  hv.addEventListener('error',function(){hv.remove();hp&&hp.remove()},true);
+  var rm=window.matchMedia&&window.matchMedia('(prefers-reduced-motion:reduce)').matches;
+  if(rm){hv.removeAttribute('autoplay');hv.pause()}
+  var hpUI=function(){var pl=!hv.paused;$('.i-pause',hp).classList.toggle('hidden',!pl);$('.i-play',hp).classList.toggle('hidden',pl)};
+  hp.addEventListener('click',function(){if(hv.paused)hv.play();else hv.pause();hpUI()});
+  hv.addEventListener('pause',hpUI);hv.addEventListener('play',hpUI);
+}
+
+/* Reviews slider */
+var ts=$('#ts');
+function tgo(d){var k=document.documentElement.dir==='rtl'?-1:1;ts.scrollBy({left:d*k*(ts.firstElementChild.offsetWidth+16),behavior:'smooth'})}
+$('#tPrev').addEventListener('click',function(){tgo(-1)});$('#tNext').addEventListener('click',function(){tgo(1)});
+
+/* Stars + Before/After */
+var STAR='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg>';
+$$('.stars').forEach(function(el){el.innerHTML=new Array(6).join(STAR)});
+$$('.ba').forEach(function(b){var r=$('input',b),bf=$('.ba-b',b),h=$('.ba-h',b);function u(){var v=r.value;bf.style.clipPath='inset(0 '+(100-v)+'% 0 0)';h.style.left=v+'%'}r.addEventListener('input',u);u()});
+
+/* Scroll progress + hero parallax */
+var pm=window.matchMedia&&window.matchMedia('(prefers-reduced-motion:reduce)').matches;
+var spb=$('#sp'),hc=$('.hero .rv'),spT=0;
+function spU(){spT=0;var y=window.scrollY||0,h=document.documentElement.scrollHeight-innerHeight;spb.style.transform='scaleX('+(h>0?y/h:0)+')';if(hc&&!pm&&y<1000){hc.style.transform='translateY('+(y*.18)+'px)';hc.style.opacity=Math.max(0,1-y/650)}}
+window.addEventListener('scroll',function(){if(!spT)spT=requestAnimationFrame(spU)},{passive:true});spU();
+
+/* 3D room driven by scroll */
+var rw=$('#room'),r3=$('#room3d'),rSc=$('#roomScene');
+if(rw&&r3){
+  var RI=['1441974231531-c6227db76b6e','1541701494587-cb58502866ab','1509316975850-ff9c5deb0cd9'];
+  $$('.wl',r3).forEach(function(w){$$('i',w).forEach(function(el,k){el.style.backgroundImage='url(https://images.unsplash.com/photo-'+RI[k]+'?auto=format&fit=crop&w=1200&q=70)'})});
+  var rcaps=$$('.rc'),rbar=$('#rbar i'),rcur=0,rtar=0,rraf=0,rd=0;
+  function rcalc(){var r=rw.getBoundingClientRect();rtar=Math.min(1,Math.max(0,-r.top/Math.max(1,r.height-innerHeight)))}
+  function rdraw(p){
+    var W=r3.offsetWidth,D=W*.9;
+    rSc.style.perspective=(W*1.25)+'px';
+    r3.style.transformOrigin='50% 50% '+(-D/2)+'px';
+    r3.style.transform='translateZ('+(-W*.25+p*W*.8)+'px) rotateX('+(6-p*6)+'deg) rotateY('+(-24+p*48)+'deg)';
+    var d=Math.min(2,Math.floor(p*3));
+    if(d!==rd){rd=d;r3.setAttribute('data-d',d);rcaps.forEach(function(c,i){c.classList.toggle('on',i===d)})}
+    rbar.style.transform='scaleX('+p+')';
+  }
+  function rloop(){rcur+=(rtar-rcur)*.09;if(Math.abs(rtar-rcur)<.0005)rcur=rtar;rdraw(rcur);rraf=rcur!==rtar?requestAnimationFrame(rloop):0}
+  function rkick(){rcalc();if(pm){rcur=rtar;rdraw(rcur);return}if(!rraf)rraf=requestAnimationFrame(rloop)}
+  window.addEventListener('scroll',rkick,{passive:true});window.addEventListener('resize',rkick);
+  rcalc();rcur=rtar;rdraw(rcur);
+}
+
+/* Instagram reels */
+var rs=$('#rs');
+if(rs){
+  var reels=$$('.reel',rs),rIn=false,rMuted=true,ract=null,rT=0;
+  function rplay(c){var v=$('video',c);if(!v)return;if(!v.src){v.src=c.getAttribute('data-src');v.onerror=function(){v.removeAttribute('src')};v.addEventListener('timeupdate',function(){if(v.duration)$('.rpg i',c).style.width=(v.currentTime/v.duration*100)+'%'})}v.muted=rMuted;var pr=v.play();if(pr&&pr.then)pr.then(function(){c.classList.add('vis','pl')}).catch(function(){})}
+  function rpause(c){var v=$('video',c);if(v&&v.src)v.pause();c.classList.remove('pl')}
+  function rpick(){
+    rT=0;var m=rs.getBoundingClientRect(),mid=m.left+m.width/2,best=null,bd=1e9;
+    reels.forEach(function(c){var b=c.getBoundingClientRect(),d=Math.abs(b.left+b.width/2-mid);if(d<bd){bd=d;best=c}});
+    if(best&&best!==ract){ract=best;reels.forEach(function(c){c.classList.toggle('act',c===best);if(c!==best){rpause(c);c._m=false}});if(rIn&&!best._m)rplay(best)}
+  }
+  rs.addEventListener('scroll',function(){if(!rT)rT=requestAnimationFrame(rpick)},{passive:true});
+  window.addEventListener('resize',rpick);
+  if('IntersectionObserver' in window){new IntersectionObserver(function(es){es.forEach(function(e){rIn=e.isIntersecting;if(rIn){if(ract&&!ract._m)rplay(ract)}else reels.forEach(rpause)})},{threshold:.35}).observe(rs)}
+  reels.forEach(function(c){c.addEventListener('click',function(e){
+    if(e.target.closest('a'))return;
+    if(c!==ract){c.scrollIntoView({behavior:'smooth',inline:'center',block:'nearest'});return}
+    if(c.classList.contains('pl')){c._m=true;rpause(c)}else{c._m=false;rplay(c)}
+  })});
+  function rgo(d){var k=document.documentElement.dir==='rtl'?-1:1;rs.scrollBy({left:d*k*(reels[0].offsetWidth+20),behavior:'smooth'})}
+  $('#rPrev').addEventListener('click',function(){rgo(-1)});$('#rNext').addEventListener('click',function(){rgo(1)});
+  $('#rmute').addEventListener('click',function(){
+    rMuted=!rMuted;var v=ract&&$('video',ract);if(v)v.muted=rMuted;
+    $('.m-off',this).classList.toggle('hidden',!rMuted);$('.m-on',this).classList.toggle('hidden',rMuted);
+  });
+  rpick();
+}
+
+/* Logo fallback */
+function fb(im){var sp=document.createElement('span');sp.className='logo-fb';sp.textContent='Gray Walls';if(im.closest('footer'))sp.style.color='#F4F0E9';im.replaceWith(sp)}
+$$('img[src^="logo/"]').forEach(function(im){
+  if(im.classList.contains('hidden'))return;
+  im.addEventListener('error',function(){if(im.id==='logoFull'){logo=null;isMono=true}fb(im)});
+  if(im.complete&&im.naturalWidth===0){if(im.id==='logoFull')logo=null;fb(im)}
+});
+
+$('#year').textContent=new Date().getFullYear();
+var saved=null;try{saved=localStorage.getItem('gw-lang')}catch(e){}
+if(saved==='ar')setLang('ar');
+})();
+</script>
+</body>
+</html>
