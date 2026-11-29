@@ -48,7 +48,7 @@ $sessionId = session_id();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     header('Content-Type: application/json; charset=utf-8');
-    $action = $_POST['action'];
+    $action = (string)$_POST['action'];
 
     if ($action === 'toggle_favorite') {
         $pid = (int)($_POST['product_id'] ?? 0);
@@ -166,16 +166,10 @@ $specs = $specStmt->fetchAll();
 $reelStmt = $pdo->prepare('SELECT * FROM product_reels WHERE product_id = ? ORDER BY sort_order ASC, id ASC');
 $reelStmt->execute([$pid]);
 $reels = $reelStmt->fetchAll();
-if (!$reels) {
-    $reels = $pdo->query('SELECT * FROM product_reels ORDER BY sort_order ASC, id ASC LIMIT 4')->fetchAll();
-}
 
 $baStmt = $pdo->prepare('SELECT * FROM product_before_after WHERE product_id = ? ORDER BY sort_order ASC, id ASC');
 $baStmt->execute([$pid]);
 $beforeAfter = $baStmt->fetchAll();
-if (!$beforeAfter) {
-    $beforeAfter = $pdo->query('SELECT * FROM product_before_after ORDER BY sort_order ASC, id ASC LIMIT 2')->fetchAll();
-}
 
 $relStmt = $pdo->prepare('SELECT p.*, (SELECT m.src FROM product_media m WHERE m.product_id = p.id AND m.media_type = "img" ORDER BY m.sort_order ASC LIMIT 1) AS main_img FROM products p WHERE p.id != ? AND p.is_active = 1 ORDER BY (p.category_id = ?) DESC, p.id ASC LIMIT 4');
 $relStmt->execute([$pid, (int)$product['category_id']]);
@@ -200,11 +194,11 @@ $cntStmt = $pdo->prepare('SELECT COALESCE(SUM(quantity), 0) FROM cart_items WHER
 $cntStmt->execute([$sessionId]);
 $initialCartCount = (int)$cntStmt->fetchColumn();
 
-$mainImgSrc = $mediaList ? $mediaList[0]['src'] : ($colorways[0]['image_src'] ?? $product['detail_img']);
-$firstVidSrc = 'assets/videos/project-1.mp4';
+$mainImgSrc = $mediaList ? $mediaList[0]['src'] : ($colorways[0]['image_src'] ?? ($product['detail_img'] ?? ''));
+$firstVidSrc = '';
 foreach ($mediaList as $m) {
     if ($m['media_type'] === 'vid') {
-        $firstVidSrc = vidUrl($m['src']);
+        $firstVidSrc = vidUrl((string)$m['src']);
         break;
     }
 }
@@ -217,20 +211,19 @@ $defaultMat = $materials[0] ?? [
     'old_price_per_m2' => $product['old_price'] ?: $product['base_price']
 ];
 
-$defaultCw = $colorways[0] ?? [
-    'id' => 0,
-    'name_en' => 'Default',
-    'name_ar' => 'افتراضي',
-    'image_src' => $mainImgSrc
-];
+$defaultCw = $colorways[0] ?? null;
+$hasStory = trim((string)($product['story_title_en'] ?? '')) !== ''
+    || trim((string)($product['story_title_ar'] ?? '')) !== ''
+    || trim((string)($product['story_desc_en'] ?? '')) !== ''
+    || trim((string)($product['story_desc_ar'] ?? '')) !== '';
 ?>
 <!doctype html>
 <html lang="en" dir="ltr">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title><?= e($product['name_en']) ?> — Gray Walls Custom 3D Wallpaper</title>
-<meta name="description" content="<?= e($product['short_desc_en']) ?>">
+<title><?= e((string)$product['name_en']) ?> — Gray Walls Custom 3D Wallpaper</title>
+<meta name="description" content="<?= e((string)($product['short_desc_en'] ?? '')) ?>">
 <link rel="icon" href="logo/gray-walls-G-charcoal.png">
 <script src="https://cdn.tailwindcss.com"></script>
 <script>
@@ -378,19 +371,19 @@ main>section{overflow-x:clip;position:relative;isolation:isolate}
   <nav class="flex flex-wrap items-center gap-2 text-xs text-taupe mb-8" aria-label="Breadcrumb">
     <a href="index.php" class="hover:text-charcoal transition-colors" data-ar="الرئيسية">Home</a>
     <span>/</span>
-    <a href="products.php?category=<?= e($product['cat_slug']) ?>" class="hover:text-charcoal transition-colors" data-ar="<?= e($product['cat_ar']) ?>"><?= e($product['cat_en']) ?></a>
+    <a href="products.php?category=<?= e((string)$product['cat_slug']) ?>" class="hover:text-charcoal transition-colors" data-ar="<?= e((string)$product['cat_ar']) ?>"><?= e((string)$product['cat_en']) ?></a>
     <span>/</span>
-    <span class="text-charcoal font-medium" data-ar="<?= e($product['name_ar']) ?>"><?= e($product['name_en']) ?></span>
+    <span class="text-charcoal font-medium" data-ar="<?= e((string)$product['name_ar']) ?>"><?= e((string)$product['name_en']) ?></span>
   </nav>
 
   <div class="grid lg:grid-cols-12 gap-10 lg:gap-14 items-start">
     <div class="lg:col-span-6 lg:sticky lg:top-24">
       <div class="pg-main" id="pgMain">
-        <?php if ((int)$product['discount_pct'] > 0): ?>
+        <?php if ((int)($product['discount_pct'] ?? 0) > 0): ?>
           <span class="badge sm"><?= (int)$product['discount_pct'] ?>%</span>
         <?php endif; ?>
-        <img id="pgImg" class="pg-img" src="<?= e(imgUrl($mainImgSrc, 1400)) ?>" loading="eager" alt="<?= e($product['name_en']) ?>" onerror="this.onerror=null;this.src='assets/wall-art-hires.jpg'">
-        <video id="pgVid" class="hidden" muted loop playsinline controls preload="metadata"><source src="<?= e($firstVidSrc) ?>" type="video/mp4"></video>
+        <img id="pgImg" class="pg-img" src="<?= e(imgUrl((string)$mainImgSrc, 1400)) ?>" loading="eager" alt="<?= e((string)$product['name_en']) ?>" onerror="this.onerror=null;this.src='assets/wall-art-hires.jpg'">
+        <video id="pgVid" class="hidden" muted loop playsinline controls preload="metadata"><?php if ($firstVidSrc !== ''): ?><source src="<?= e($firstVidSrc) ?>" type="video/mp4"><?php endif; ?></video>
         <button id="zoomBtn" type="button" class="absolute bottom-4 end-4 z-10 bg-white/90 text-charcoal w-11 h-11 rounded-full flex items-center justify-center border border-linen hover:bg-charcoal hover:text-white transition-colors" aria-label="Zoom image">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4M11 8v6M8 11h6"/></svg>
         </button>
@@ -400,13 +393,13 @@ main>section{overflow-x:clip;position:relative;isolation:isolate}
       <div class="grid grid-cols-5 gap-2.5 mt-3.5" id="pgThumbs">
         <?php foreach ($mediaList as $idx => $m): ?>
           <?php if ($m['media_type'] === 'vid'): ?>
-            <button type="button" class="pg-thumb<?= $idx === 0 ? ' on' : '' ?>" data-type="vid" data-src="<?= e(vidUrl($m['src'])) ?>">
-              <img src="<?= e(imgUrl($m['poster'] ?: $mainImgSrc, 300)) ?>" loading="lazy" alt="<?= e($m['alt_en']) ?>" onerror="this.onerror=null;this.src='assets/wall-art-hires.jpg'">
+            <button type="button" class="pg-thumb<?= $idx === 0 ? ' on' : '' ?>" data-type="vid" data-src="<?= e(vidUrl((string)$m['src'])) ?>">
+              <img src="<?= e(imgUrl((string)($m['poster'] ?: $mainImgSrc), 300)) ?>" loading="lazy" alt="<?= e((string)($m['alt_en'] ?? '')) ?>" onerror="this.onerror=null;this.src='assets/wall-art-hires.jpg'">
               <span class="vbadge"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg></span>
             </button>
           <?php else: ?>
-            <button type="button" class="pg-thumb<?= $idx === 0 ? ' on' : '' ?>" data-type="img" data-url="<?= e(imgUrl($m['src'], 1400)) ?>">
-              <img src="<?= e(imgUrl($m['src'], 300)) ?>" loading="lazy" alt="<?= e($m['alt_en']) ?>" onerror="this.onerror=null;this.src='assets/wall-art-hires.jpg'">
+            <button type="button" class="pg-thumb<?= $idx === 0 ? ' on' : '' ?>" data-type="img" data-url="<?= e(imgUrl((string)$m['src'], 1400)) ?>">
+              <img src="<?= e(imgUrl((string)$m['src'], 300)) ?>" loading="lazy" alt="<?= e((string)($m['alt_en'] ?? '')) ?>" onerror="this.onerror=null;this.src='assets/wall-art-hires.jpg'">
             </button>
           <?php endif; ?>
         <?php endforeach; ?>
@@ -417,27 +410,31 @@ main>section{overflow-x:clip;position:relative;isolation:isolate}
     <div class="lg:col-span-6">
       <div class="flex items-start justify-between gap-4">
         <div>
-          <span class="text-xs text-taupe tracking-[.12em] uppercase block"><?= e($product['sku']) ?></span>
-          <h1 class="font-serif font-medium text-[clamp(32px,4vw,46px)] leading-[1.08] mt-1 text-charcoal" data-ar="<?= e($product['name_ar']) ?>"><?= e($product['name_en']) ?></h1>
+          <?php if (!empty($product['sku'])): ?>
+            <span class="text-xs text-taupe tracking-[.12em] uppercase block"><?= e((string)$product['sku']) ?></span>
+          <?php endif; ?>
+          <h1 class="font-serif font-medium text-[clamp(32px,4vw,46px)] leading-[1.08] mt-1 text-charcoal" data-ar="<?= e((string)$product['name_ar']) ?>"><?= e((string)$product['name_en']) ?></h1>
         </div>
         <button id="favBtn" type="button" class="fav-btn shrink-0 mt-1<?= $isFavorite ? ' on' : '' ?>" aria-label="Save to favourites">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z"/></svg>
         </button>
       </div>
 
-      <p class="mt-2.5 text-sm text-umber leading-relaxed max-w-xl" data-ar="<?= e($product['short_desc_ar']) ?>"><?= e($product['short_desc_en']) ?></p>
+      <?php if (!empty($product['short_desc_en']) || !empty($product['short_desc_ar'])): ?>
+        <p class="mt-2.5 text-sm text-umber leading-relaxed max-w-xl" data-ar="<?= e((string)($product['short_desc_ar'] ?? '')) ?>"><?= e((string)($product['short_desc_en'] ?? '')) ?></p>
+      <?php endif; ?>
 
       <?php if ($colorways): ?>
       <div class="mt-5">
         <div class="flex items-center gap-2 text-sm mb-2.5">
           <span class="text-charcoal font-medium" data-ar="الألوان المتاحة">Colorways</span>
           <span class="text-taupe">·</span>
-          <span class="text-umber" id="toneLabel" data-ar="<?= e($defaultCw['name_ar']) ?>"><?= e($defaultCw['name_en']) ?></span>
+          <span class="text-umber" id="toneLabel" data-ar="<?= e((string)($defaultCw['name_ar'] ?? '')) ?>"><?= e((string)($defaultCw['name_en'] ?? '')) ?></span>
         </div>
         <div class="flex items-center gap-3" id="toneOpts">
           <?php foreach ($colorways as $idx => $cw): ?>
-            <button type="button" class="cw-btn<?= $idx === 0 ? ' on' : '' ?>" data-id="<?= (int)$cw['id'] ?>" data-en="<?= e($cw['name_en']) ?>" data-ar="<?= e($cw['name_ar']) ?>" data-url="<?= e(imgUrl($cw['image_src'], 1400)) ?>" aria-label="<?= e($cw['name_en']) ?>">
-              <img src="<?= e(imgUrl($cw['image_src'], 160)) ?>" loading="lazy" alt="<?= e($cw['name_en']) ?>" onerror="this.onerror=null;this.src='assets/wall-art-hires.jpg'">
+            <button type="button" class="cw-btn<?= $idx === 0 ? ' on' : '' ?>" data-id="<?= (int)$cw['id'] ?>" data-en="<?= e((string)$cw['name_en']) ?>" data-ar="<?= e((string)$cw['name_ar']) ?>" data-url="<?= e(imgUrl((string)$cw['image_src'], 1400)) ?>" aria-label="<?= e((string)$cw['name_en']) ?>">
+              <img src="<?= e(imgUrl((string)$cw['image_src'], 160)) ?>" loading="lazy" alt="<?= e((string)$cw['name_en']) ?>" onerror="this.onerror=null;this.src='assets/wall-art-hires.jpg'">
             </button>
           <?php endforeach; ?>
         </div>
@@ -447,8 +444,10 @@ main>section{overflow-x:clip;position:relative;isolation:isolate}
       <div class="mt-5 pb-6 border-b border-linen flex flex-wrap items-baseline gap-2.5">
         <span class="text-sm text-umber" data-ar="ابتداءً من">From</span>
         <b class="text-xl font-medium text-[#B3261E]"><span id="unitPrice"><?= (int)$defaultMat['price_per_m2'] ?></span> <span class="text-sm" data-ar="جنيه">EGP</span></b>
-        <s class="text-base text-taupe" id="unitOld"><?= (int)$defaultMat['old_price_per_m2'] ?></s>
-        <?php if ((int)$product['discount_pct'] > 0): ?>
+        <?php if (!empty($defaultMat['old_price_per_m2'])): ?>
+          <s class="text-base text-taupe" id="unitOld"><?= (int)$defaultMat['old_price_per_m2'] ?></s>
+        <?php endif; ?>
+        <?php if ((int)($product['discount_pct'] ?? 0) > 0): ?>
           <span class="text-sm font-medium text-[#B3261E]">-<?= (int)$product['discount_pct'] ?>%</span>
         <?php endif; ?>
         <span class="text-xs text-taupe" data-ar="(للمتر المربع)">(per m²)</span>
@@ -487,17 +486,19 @@ main>section{overflow-x:clip;position:relative;isolation:isolate}
           <a href="#product-details" class="underline underline-offset-2 text-charcoal ms-1" data-ar="طريقة القياس">How to Measure</a>
         </p>
 
+        <?php if ($materials): ?>
         <div class="mt-5 pt-5 border-t border-linen">
           <span class="block text-xs font-medium text-charcoal mb-2.5" data-ar="اختار الخامة">Select Material</span>
           <div class="grid grid-cols-2 gap-2.5" id="matOpts">
             <?php foreach ($materials as $idx => $mat): ?>
-              <button type="button" class="mat-pill<?= $idx === 0 ? ' on' : '' ?>" data-id="<?= (int)$mat['id'] ?>" data-price="<?= (int)$mat['price_per_m2'] ?>" data-old="<?= (int)$mat['old_price_per_m2'] ?>" data-en="<?= e($mat['name_en']) ?>" data-ar="<?= e($mat['name_ar']) ?>">
-                <b class="block text-sm font-medium text-charcoal" data-ar="<?= e($mat['name_ar']) ?>"><?= e($mat['name_en']) ?></b>
+              <button type="button" class="mat-pill<?= $idx === 0 ? ' on' : '' ?>" data-id="<?= (int)$mat['id'] ?>" data-price="<?= (int)$mat['price_per_m2'] ?>" data-old="<?= (int)$mat['old_price_per_m2'] ?>" data-en="<?= e((string)$mat['name_en']) ?>" data-ar="<?= e((string)$mat['name_ar']) ?>">
+                <b class="block text-sm font-medium text-charcoal" data-ar="<?= e((string)$mat['name_ar']) ?>"><?= e((string)$mat['name_en']) ?></b>
                 <span class="text-xs text-umber"><?= (int)$mat['price_per_m2'] ?> <span data-ar="جنيه/م²">EGP/m²</span></span>
               </button>
             <?php endforeach; ?>
           </div>
         </div>
+        <?php endif; ?>
 
         <div class="mt-4 pt-4 border-t border-linen flex flex-wrap items-center justify-between gap-3 text-xs">
           <label class="inline-flex items-center gap-2.5 cursor-pointer">
@@ -558,14 +559,18 @@ main>section{overflow-x:clip;position:relative;isolation:isolate}
             <span class="flex items-center"><span class="dnum">01</span><span class="font-serif text-xl" data-ar="عن التصميم">Overview</span></span>
             <span class="darr arrow text-sm">→</span>
           </button>
+          <?php if ($specs): ?>
           <button type="button" class="dnav-btn" data-tab="specs">
             <span class="flex items-center"><span class="dnum">02</span><span class="font-serif text-xl" data-ar="المواصفات الفنية">Specifications</span></span>
             <span class="darr arrow text-sm">→</span>
           </button>
+          <?php endif; ?>
+          <?php if ($materials): ?>
           <button type="button" class="dnav-btn" data-tab="care">
             <span class="flex items-center"><span class="dnum">03</span><span class="font-serif text-xl" data-ar="الخامات والعناية">Materials & Care</span></span>
             <span class="darr arrow text-sm">→</span>
           </button>
+          <?php endif; ?>
           <button type="button" class="dnav-btn" data-tab="ship">
             <span class="flex items-center"><span class="dnum">04</span><span class="font-serif text-xl" data-ar="الشحن والتركيب">Shipping & Install</span></span>
             <span class="darr arrow text-sm">→</span>
@@ -575,18 +580,22 @@ main>section{overflow-x:clip;position:relative;isolation:isolate}
 
       <div class="lg:col-span-8 lg:ps-8 lg:border-s border-linen">
         <div class="tab-panel on" id="tab-desc">
+          <?php if ($hasStory || !empty($product['detail_img'])): ?>
           <div class="grid sm:grid-cols-12 gap-8 items-center pb-10 border-b border-linen">
-            <div class="sm:col-span-7">
+            <div class="<?= !empty($product['detail_img']) ? 'sm:col-span-7' : 'sm:col-span-12' ?>">
               <span class="text-[11px] uppercase tracking-[.18em] text-bronze block mb-2" data-ar="٠١ · الرؤية الفنية">01 · Design Story</span>
-              <h3 class="font-serif text-3xl leading-snug text-charcoal" data-ar="<?= e($product['story_title_ar']) ?>"><?= e($product['story_title_en']) ?></h3>
-              <p class="mt-4 text-sm text-umber leading-relaxed" data-ar="<?= e($product['story_desc_ar']) ?>"><?= e($product['story_desc_en']) ?></p>
+              <h3 class="font-serif text-3xl leading-snug text-charcoal" data-ar="<?= e((string)($product['story_title_ar'] ?? '')) ?>"><?= e((string)($product['story_title_en'] ?? '')) ?></h3>
+              <p class="mt-4 text-sm text-umber leading-relaxed" data-ar="<?= e((string)($product['story_desc_ar'] ?? '')) ?>"><?= e((string)($product['story_desc_en'] ?? '')) ?></p>
             </div>
+            <?php if (!empty($product['detail_img'])): ?>
             <div class="sm:col-span-5">
               <div class="overflow-hidden aspect-[4/5] rounded-xl bg-cream">
-                <img class="ph" src="<?= e(imgUrl($product['detail_img'], 900)) ?>" loading="lazy" alt="<?= e($product['name_en']) ?>" onerror="this.onerror=null;this.src='assets/wall-art-hires.jpg'">
+                <img class="ph" src="<?= e(imgUrl((string)$product['detail_img'], 900)) ?>" loading="lazy" alt="<?= e((string)$product['name_en']) ?>" onerror="this.onerror=null;this.src='assets/wall-art-hires.jpg'">
               </div>
             </div>
+            <?php endif; ?>
           </div>
+          <?php endif; ?>
 
           <div class="grid sm:grid-cols-2 gap-x-10 pt-2">
             <div class="py-6 border-b border-linen">
@@ -612,34 +621,38 @@ main>section{overflow-x:clip;position:relative;isolation:isolate}
           </div>
         </div>
 
+        <?php if ($specs): ?>
         <div class="tab-panel" id="tab-specs">
           <span class="text-[11px] uppercase tracking-[.18em] text-bronze block mb-2" data-ar="٠٢ · البيانات الفنية">02 · Technical Sheet</span>
           <h3 class="font-serif text-3xl text-charcoal mb-6" data-ar="المواصفات القياسية للطباعة">Production & Material Standards</h3>
           <div class="border-t border-linen">
             <?php foreach ($specs as $sp): ?>
               <div class="flex items-center justify-between py-4 border-b border-linen text-sm">
-                <span class="text-umber" data-ar="<?= e($sp['label_ar']) ?>"><?= e($sp['label_en']) ?></span>
-                <b class="font-medium text-charcoal" data-ar="<?= e($sp['value_ar']) ?>"><?= e($sp['value_en']) ?></b>
+                <span class="text-umber" data-ar="<?= e((string)$sp['label_ar']) ?>"><?= e((string)$sp['label_en']) ?></span>
+                <b class="font-medium text-charcoal" data-ar="<?= e((string)$sp['value_ar']) ?>"><?= e((string)$sp['value_en']) ?></b>
               </div>
             <?php endforeach; ?>
           </div>
         </div>
+        <?php endif; ?>
 
+        <?php if ($materials): ?>
         <div class="tab-panel" id="tab-care">
           <span class="text-[11px] uppercase tracking-[.18em] text-bronze block mb-2" data-ar="٠٣ · مقارنة الخامات">03 · Substrate Guide</span>
-          <h3 class="font-serif text-3xl text-charcoal mb-6" data-ar="اختار الخامة المناسبة لمساحتك">Four European Finishes</h3>
+          <h3 class="font-serif text-3xl text-charcoal mb-6" data-ar="اختار الخامة المناسبة لمساحتك">European Finishes</h3>
           <div class="border-t border-linen">
             <?php foreach ($materials as $mat): ?>
               <div class="grid sm:grid-cols-12 gap-3 py-6 border-b border-linen items-baseline">
                 <div class="sm:col-span-4">
-                  <span class="text-[11px] tracking-[.16em] text-bronze block" data-ar="<?= e($mat['tag_ar']) ?>"><?= e($mat['tag_en']) ?></span>
-                  <h4 class="font-serif text-2xl text-charcoal" data-ar="<?= e($mat['name_ar']) ?>"><?= e($mat['name_en']) ?></h4>
+                  <span class="text-[11px] tracking-[.16em] text-bronze block" data-ar="<?= e((string)($mat['tag_ar'] ?? '')) ?>"><?= e((string)($mat['tag_en'] ?? '')) ?></span>
+                  <h4 class="font-serif text-2xl text-charcoal" data-ar="<?= e((string)$mat['name_ar']) ?>"><?= e((string)$mat['name_en']) ?></h4>
                 </div>
-                <p class="sm:col-span-8 text-sm text-umber leading-relaxed" data-ar="<?= e($mat['desc_ar']) ?>"><?= e($mat['desc_en']) ?></p>
+                <p class="sm:col-span-8 text-sm text-umber leading-relaxed" data-ar="<?= e((string)($mat['desc_ar'] ?? '')) ?>"><?= e((string)($mat['desc_en'] ?? '')) ?></p>
               </div>
             <?php endforeach; ?>
           </div>
         </div>
+        <?php endif; ?>
 
         <div class="tab-panel" id="tab-ship">
           <span class="text-[11px] uppercase tracking-[.18em] text-bronze block mb-2" data-ar="٠٤ · خطوات التنفيذ">04 · Delivery & Fit</span>
@@ -670,7 +683,7 @@ main>section{overflow-x:clip;position:relative;isolation:isolate}
     <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10 reveal">
       <div>
         <p class="eyebrow" data-ar="ريلز المنتج · @graywalls">Product Reels · @graywalls</p>
-        <h2 class="font-serif font-medium text-[clamp(30px,4vw,46px)] leading-[1.08]" data-ar="شوف التصميم والتركيب على الطبيعة">Watch <?= e($product['name_en']) ?> in real spaces</h2>
+        <h2 class="font-serif font-medium text-[clamp(30px,4vw,46px)] leading-[1.08]" data-ar="شوف التصميم والتركيب على الطبيعة">Watch <?= e((string)$product['name_en']) ?> in real spaces</h2>
       </div>
       <a href="https://instagram.com/graywalls" target="_blank" rel="noopener" class="text-sm text-charcoal border-b border-charcoal pb-1 self-start md:self-auto hover:text-bronze hover:border-bronze transition-colors">
         <span data-ar="تابعنا على إنستجرام">Follow @graywalls</span> <span class="arrow">→</span>
@@ -679,22 +692,24 @@ main>section{overflow-x:clip;position:relative;isolation:isolate}
 
     <div class="reel-track reveal">
       <?php foreach ($reels as $rl): ?>
-      <article class="reel-card" data-src="<?= e(vidUrl($rl['video_src'])) ?>">
+      <article class="reel-card" data-src="<?= e(vidUrl((string)$rl['video_src'])) ?>">
         <div class="reel-media">
-          <img src="<?= e(imgUrl($rl['poster_src'], 700)) ?>" loading="lazy" alt="<?= e($rl['title_en']) ?>" onerror="this.onerror=null;this.src='assets/wall-art-hires.jpg'">
+          <img src="<?= e(imgUrl((string)$rl['poster_src'], 700)) ?>" loading="lazy" alt="<?= e((string)$rl['title_en']) ?>" onerror="this.onerror=null;this.src='assets/wall-art-hires.jpg'">
           <video muted loop playsinline preload="none"></video>
           <span class="reel-grad"></span>
           <div class="reel-top">
-            <span class="reel-tag" data-ar="<?= e($rl['tag_ar']) ?>"><?= e($rl['tag_en']) ?></span>
-            <span class="reel-dur"><?= e($rl['duration']) ?></span>
+            <span class="reel-tag" data-ar="<?= e((string)$rl['tag_ar']) ?>"><?= e((string)$rl['tag_en']) ?></span>
+            <span class="reel-dur"><?= e((string)$rl['duration']) ?></span>
           </div>
           <button type="button" class="reel-play" aria-label="Play reel">
             <svg class="i-play w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>
             <svg class="i-pause w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>
           </button>
           <div class="reel-bot">
-            <h3 class="font-serif text-xl leading-snug" data-ar="<?= e($rl['title_ar']) ?>"><?= e($rl['title_en']) ?></h3>
-            <p class="text-xs text-white/80 mt-1" data-ar="<?= e($rl['subtitle_ar']) ?>"><?= e($rl['subtitle_en']) ?></p>
+            <h3 class="font-serif text-xl leading-snug" data-ar="<?= e((string)$rl['title_ar']) ?>"><?= e((string)$rl['title_en']) ?></h3>
+            <?php if (!empty($rl['subtitle_en']) || !empty($rl['subtitle_ar'])): ?>
+              <p class="text-xs text-white/80 mt-1" data-ar="<?= e((string)($rl['subtitle_ar'] ?? '')) ?>"><?= e((string)($rl['subtitle_en'] ?? '')) ?></p>
+            <?php endif; ?>
           </div>
           <span class="reel-prog"><i></i></span>
         </div>
@@ -720,16 +735,18 @@ main>section{overflow-x:clip;position:relative;isolation:isolate}
       <?php foreach ($beforeAfter as $ba): ?>
       <div class="reveal">
         <div class="ba" dir="ltr">
-          <img src="<?= e(imgUrl($ba['after_src'], 1200)) ?>" loading="lazy" alt="<?= e($ba['title_en']) ?>" onerror="this.onerror=null;this.src='assets/wall-art-hires.jpg'">
-          <div class="ba-b"><img src="<?= e(imgUrl($ba['before_src'], 1200)) ?>" loading="lazy" alt="<?= e($ba['title_en']) ?>" onerror="this.onerror=null;this.src='assets/wall-art-hires.jpg'"></div>
+          <img src="<?= e(imgUrl((string)$ba['after_src'], 1200)) ?>" loading="lazy" alt="<?= e((string)$ba['title_en']) ?>" onerror="this.onerror=null;this.src='assets/wall-art-hires.jpg'">
+          <div class="ba-b"><img src="<?= e(imgUrl((string)$ba['before_src'], 1200)) ?>" loading="lazy" alt="<?= e((string)$ba['title_en']) ?>" onerror="this.onerror=null;this.src='assets/wall-art-hires.jpg'"></div>
           <span class="lb" style="left:16px" data-ar="قبل">Before</span>
           <span class="lb" style="right:16px" data-ar="بعد">After</span>
           <span class="ba-h"></span>
-          <input type="range" min="0" max="100" value="50" aria-label="<?= e($ba['title_en']) ?>">
+          <input type="range" min="0" max="100" value="50" aria-label="<?= e((string)$ba['title_en']) ?>">
         </div>
         <div class="flex items-center justify-between mt-3">
-          <p class="font-serif text-xl" data-ar="<?= e($ba['title_ar']) ?>"><?= e($ba['title_en']) ?></p>
-          <span class="text-xs text-bronze uppercase tracking-[.12em]" data-ar="<?= e($ba['material_ar']) ?>"><?= e($ba['material_en']) ?></span>
+          <p class="font-serif text-xl" data-ar="<?= e((string)$ba['title_ar']) ?>"><?= e((string)$ba['title_en']) ?></p>
+          <?php if (!empty($ba['material_en']) || !empty($ba['material_ar'])): ?>
+            <span class="text-xs text-bronze uppercase tracking-[.12em]" data-ar="<?= e((string)($ba['material_ar'] ?? '')) ?>"><?= e((string)($ba['material_en'] ?? '')) ?></span>
+          <?php endif; ?>
         </div>
       </div>
       <?php endforeach; ?>
@@ -751,29 +768,29 @@ main>section{overflow-x:clip;position:relative;isolation:isolate}
     <?php foreach ($related as $rel): ?>
       <?php
         $rid = (int)$rel['id'];
-        $rImg = $rel['main_img'] ?: $rel['detail_img'];
-        $rAlt = $rel['alt_img'] ?: $rImg;
+        $rImg = (string)($rel['main_img'] ?: ($rel['detail_img'] ?? ''));
+        $rAlt = (string)($rel['alt_img'] ?: $rImg);
         $rSw = $relSwatches[$rid] ?? [];
       ?>
       <div class="reveal zoom">
         <div class="relative aspect-[4/5] overflow-hidden">
-          <a href="product.php?slug=<?= e($rel['slug']) ?>&id=<?= $rid ?>" class="block w-full h-full">
-            <img class="ph" src="<?= e(imgUrl($rImg, 800)) ?>" loading="lazy" alt="<?= e($rel['name_en']) ?>" onerror="this.onerror=null;this.src='assets/wall-art-hires.jpg'">
+          <a href="product.php?slug=<?= e((string)$rel['slug']) ?>&id=<?= $rid ?>" class="block w-full h-full">
+            <img class="ph" src="<?= e(imgUrl($rImg, 800)) ?>" loading="lazy" alt="<?= e((string)$rel['name_en']) ?>" onerror="this.onerror=null;this.src='assets/wall-art-hires.jpg'">
             <img class="ph alt" src="<?= e(imgUrl($rAlt, 800)) ?>" loading="lazy" alt="" onerror="this.onerror=null;this.src='assets/wall-art-hires.jpg'">
           </a>
-          <?php if ((int)$rel['discount_pct'] > 0): ?>
+          <?php if ((int)($rel['discount_pct'] ?? 0) > 0): ?>
             <span class="badge sm"><?= (int)$rel['discount_pct'] ?>%</span>
           <?php endif; ?>
           <button class="addc" data-add="<?= $rid ?>" aria-label="Add to cart">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 016 0v2"/></svg>
           </button>
         </div>
-        <a href="product.php?slug=<?= e($rel['slug']) ?>&id=<?= $rid ?>" class="block pt-4">
-          <span class="font-serif text-xl" data-ar="<?= e($rel['name_ar']) ?>"><?= e($rel['name_en']) ?></span>
+        <a href="product.php?slug=<?= e((string)$rel['slug']) ?>&id=<?= $rid ?>" class="block pt-4">
+          <span class="font-serif text-xl" data-ar="<?= e((string)$rel['name_ar']) ?>"><?= e((string)$rel['name_en']) ?></span>
           <?php if ($rSw): ?>
             <span class="sw">
               <?php foreach ($rSw as $hex): ?>
-                <i style="background:<?= e($hex) ?>"></i>
+                <i style="background:<?= e((string)$hex) ?>"></i>
               <?php endforeach; ?>
             </span>
           <?php endif; ?>
@@ -810,9 +827,9 @@ var $=function(s,c){return(c||document).querySelector(s)};
 var $$=function(s,c){return Array.prototype.slice.call((c||document).querySelectorAll(s))};
 
 var productId=<?= $pid ?>;
-var productSku=<?= json_encode($product['sku'], JSON_UNESCAPED_UNICODE) ?>;
-var productNameEn=<?= json_encode($product['name_en'], JSON_UNESCAPED_UNICODE) ?>;
-var productNameAr=<?= json_encode($product['name_ar'], JSON_UNESCAPED_UNICODE) ?>;
+var productSku=<?= json_encode((string)($product['sku'] ?? ''), JSON_UNESCAPED_UNICODE) ?>;
+var productNameEn=<?= json_encode((string)$product['name_en'], JSON_UNESCAPED_UNICODE) ?>;
+var productNameAr=<?= json_encode((string)$product['name_ar'], JSON_UNESCAPED_UNICODE) ?>;
 var initialCartCount=<?= $initialCartCount ?>;
 
 if(document.getElementById('cartCnt')&&initialCartCount>0){
@@ -829,7 +846,8 @@ window.addEventListener('scroll',onScroll,{passive:true});onScroll();
 
 var pgImg=$('#pgImg'),pgVid=$('#pgVid'),thumbs=$$('.pg-thumb'),lb=$('#lightbox'),lbImg=$('#lbImg');
 function showMainImg(url){
-  pgVid.pause();pgVid.classList.add('hidden');pgImg.classList.remove('hidden');
+  if(pgVid){pgVid.pause();pgVid.classList.add('hidden')}
+  pgImg.classList.remove('hidden');
   pgImg.style.opacity='.25';
   setTimeout(function(){
     pgImg.src=url;
@@ -840,7 +858,7 @@ thumbs.forEach(function(t){
   t.addEventListener('click',function(){
     thumbs.forEach(function(x){x.classList.remove('on')});
     t.classList.add('on');
-    if(t.getAttribute('data-type')==='vid'){
+    if(t.getAttribute('data-type')==='vid'&&pgVid){
       pgImg.classList.add('hidden');
       pgVid.src=t.getAttribute('data-src');
       pgVid.classList.remove('hidden');
@@ -867,14 +885,14 @@ var matOpts=$$('.mat-pill'),presetBtns=$$('.preset-btn'),toneOpts=$$('.cw-btn');
 var curMat={
   id:<?= (int)$defaultMat['id'] ?>,
   price:<?= (int)$defaultMat['price_per_m2'] ?>,
-  old:<?= (int)$defaultMat['old_price_per_m2'] ?>,
-  en:<?= json_encode($defaultMat['name_en'], JSON_UNESCAPED_UNICODE) ?>,
-  ar:<?= json_encode($defaultMat['name_ar'], JSON_UNESCAPED_UNICODE) ?>
+  old:<?= (int)($defaultMat['old_price_per_m2'] ?? $defaultMat['price_per_m2']) ?>,
+  en:<?= json_encode((string)$defaultMat['name_en'], JSON_UNESCAPED_UNICODE) ?>,
+  ar:<?= json_encode((string)$defaultMat['name_ar'], JSON_UNESCAPED_UNICODE) ?>
 };
 var curTone={
-  id:<?= (int)$defaultCw['id'] ?>,
-  en:<?= json_encode($defaultCw['name_en'], JSON_UNESCAPED_UNICODE) ?>,
-  ar:<?= json_encode($defaultCw['name_ar'], JSON_UNESCAPED_UNICODE) ?>
+  id:<?= (int)($defaultCw['id'] ?? 0) ?>,
+  en:<?= json_encode((string)($defaultCw['name_en'] ?? 'Default'), JSON_UNESCAPED_UNICODE) ?>,
+  ar:<?= json_encode((string)($defaultCw['name_ar'] ?? 'افتراضي'), JSON_UNESCAPED_UNICODE) ?>
 };
 
 function updatePrice(){
@@ -887,7 +905,7 @@ function updatePrice(){
   var panels=Math.max(1,Math.ceil(w/95));
   var ar=lang==='ar';
   $('#unitPrice').textContent=curMat.price;
-  $('#unitOld').textContent=curMat.old;
+  if($('#unitOld'))$('#unitOld').textContent=curMat.old;
   if($('#toneLabel'))$('#toneLabel').textContent=ar?curTone.ar:curTone.en;
   $('#pArea').textContent=bill.toFixed(2)+' m²';
   $('#pPanels').textContent=panels;
