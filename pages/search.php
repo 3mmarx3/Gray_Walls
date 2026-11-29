@@ -298,8 +298,10 @@ img{display:block;max-width:100%}
 [dir="rtl"] .gw-toast.show{transform:translate(50%,0)}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
 </style>
+<?php require_once __DIR__ . "/../includes/tracking/Tracking.php"; require_once __DIR__ . "/../includes/components/product-card.php"; GrayWallsTracking::init($pdo); echo GrayWallsTracking::renderHeadScripts("../"); gwRenderProductCardJsHelper(); ?>
 </head>
 <body class="bg-white text-charcoal font-sans antialiased">
+<?php echo GrayWallsTracking::renderBodyNoScript(); require __DIR__ . "/../includes/navbar.php"; ?>
 
 <div id="gwOverlay" class="gw-overlay" aria-hidden="true"></div>
 
@@ -307,7 +309,7 @@ img{display:block;max-width:100%}
 
   <section class="max-w-[1520px] mx-auto px-5 pt-10 pb-9">
     <nav class="text-xs text-taupe mb-6 flex items-center justify-center gap-2" aria-label="Breadcrumb">
-      <a href="index.php" class="hover:text-charcoal transition-colors" data-ar="الرئيسية">Home</a>
+      <a href="../index.php" class="hover:text-charcoal transition-colors" data-ar="الرئيسية">Home</a>
       <span>/</span>
       <a href="products.php" class="hover:text-charcoal transition-colors" data-ar="المنتجات">Products</a>
       <span>/</span>
@@ -806,32 +808,7 @@ img{display:block;max-width:100%}
     var unit=ar?'جنيه/م²':'EGP/m²';
 
     grid.innerHTML=filtered.map(function(p,idx){
-      var name=ar?p.nameAr:p.nameEn;
-      var cat=ar?p.catAr:p.catEn;
-      var sw=p.swatches.map(function(c){return '<i style="background:'+c+'"></i>'}).join('');
-      var priceHtml=p.oldPrice
-        ?'<b class="font-medium text-[#B3261E]">'+p.price+' '+unit+'</b> <s class="text-taupe text-xs ms-1">('+p.oldPrice+')</s>'
-        :'<b class="font-medium text-charcoal">'+p.price+' '+unit+'</b>';
-
-      return '<article class="gw-grid-card gw-zoom" style="animation-delay:'+Math.min(idx*35,240)+'ms">'+
-        '<div class="relative aspect-[4/5] overflow-hidden bg-cream">'+
-          '<a href="'+p.url+'" class="block w-full h-full">'+
-            '<img class="gw-ph" loading="lazy" src="'+p.img+'" alt="'+esc(name)+'" onerror="this.onerror=null;this.src=\'assets/wall-art-hires.jpg\'">'+
-            '<img class="gw-ph gw-alt" loading="lazy" src="'+p.alt+'" alt="" onerror="this.onerror=null;this.src=\'assets/wall-art-hires.jpg\'">'+
-          '</a>'+
-          (p.discount?'<span class="gw-badge">'+p.discount+'%</span>':'')+
-          (p.isNew?'<span class="gw-new">'+(ar?'جديد':'New')+'</span>':'')+
-          '<div class="gw-actions">'+
-            '<button type="button" class="gw-act-btn" data-qv="'+p.id+'" aria-label="Quick preview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>'+
-            '<button type="button" class="gw-act-btn" data-add-id="'+p.id+'" aria-label="Add to bag"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 016 0v2"/></svg></button>'+
-          '</div>'+
-        '</div>'+
-        '<a href="'+p.url+'" class="block pt-3.5">'+
-          '<span class="gw-track text-[10.5px] uppercase tracking-[.16em] text-bronze">'+hl(cat,q)+'</span>'+
-          '<div class="mt-0.5"><span class="font-serif text-xl text-charcoal">'+hl(name,q)+'</span><span class="gw-sw">'+sw+'</span></div>'+
-          '<div class="mt-1 text-sm">'+priceHtml+'</div>'+
-        '</a>'+
-      '</article>';
+      return window.gwRenderProductCard(p,{ar:ar,delayMs:Math.min(idx*35,240),quickView:true,highlight:function(txt){return hl(txt,q);}});
     }).join('');
 
     $$('[data-add-id]',grid).forEach(function(b){
@@ -1017,5 +994,7 @@ img{display:block;max-width:100%}
   render();
 })();
 </script>
+<script>document.addEventListener("DOMContentLoaded",function(){var q=new URLSearchParams(location.search).get("q");if(q && typeof window.gwTrack==="function"){window.gwTrack('search',{search_term:q});}});</script>
+<?php require __DIR__ . "/../includes/footer.php"; ?>
 </body>
 </html>

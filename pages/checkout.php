@@ -458,8 +458,10 @@ img{display:block;max-width:100%}
 .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(20px);background:#1E1E1C;color:#FFFFFF;padding:12px 22px;border-radius:99px;font-size:13px;z-index:90;opacity:0;pointer-events:none;transition:all .3s}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 </style>
+<?php require_once __DIR__ . "/../includes/tracking/Tracking.php"; GrayWallsTracking::init($pdo); echo GrayWallsTracking::renderHeadScripts("../"); ?>
 </head>
 <body class="bg-white text-charcoal font-sans antialiased">
+<?php echo GrayWallsTracking::renderBodyNoScript(); require __DIR__ . "/../includes/navbar.php"; ?>
 
 <main class="max-w-[1400px] mx-auto px-5 py-10 sm:py-14">
 
@@ -978,5 +980,8 @@ if(saved==='ar')setLang('ar');
 else refreshPayAmounts();
 })();
 </script>
+<script>document.addEventListener("DOMContentLoaded",function(){if(typeof window.gwTrack==="function"){window.gwTrack('begin_checkout',{page_path:location.pathname});}});</script>
+<?php require __DIR__ . "/../includes/footer.php"; ?>
+<script>document.addEventListener("DOMContentLoaded",function(){if(typeof window.gwTrack!=="function")return;document.addEventListener("change",function(e){var t=e.target;if(!t)return;if(t.name==="governorate"){window.gwTrack('add_shipping_info',{shipping_tier:t.value});}else if(t.name==="payment_method"){window.gwTrack('add_payment_info',{payment_type:t.value});}});});</script>
 </body>
 </html>

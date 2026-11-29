@@ -89,12 +89,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'email' => (string)$user['email'],
                     'role' => 'admin',
                 ];
+                $_SESSION['admin_id'] = (int)$user['id'];
                 $_SESSION['gw_admin_attempts'] = 0;
 
                 $updLogin = $pdo->prepare('UPDATE users SET last_login_at = NOW() WHERE id = ?');
                 $updLogin->execute([(int)$user['id']]);
 
-                header('Location: admin_payments.php');
+                header('Location: ../index.php');
                 exit;
             }
 
@@ -120,7 +121,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Admin Login — Gray Walls</title>
 <meta name="description" content="Gray Walls Store Admin Dashboard Login">
-<link rel="icon" href="logo/gray-walls-G-charcoal.png">
+<link rel="icon" href="../../logo/gray-walls-G-charcoal.png">
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Fraunces:opsz,wght@9..144,600;800&display=swap" rel="stylesheet">
 <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css" rel="stylesheet">
 <script src="https://cdn.tailwindcss.com"></script>
@@ -134,8 +135,8 @@ body { font-family: 'Cairo', sans-serif; }
 
 <div class="w-full max-w-md relative z-10">
     <div class="text-center mb-8">
-        <a href="index.php" class="inline-block mb-3">
-            <img src="logo/gray-walls-logo-charcoal.svg" alt="Gray Walls" class="h-11 w-auto mx-auto" onerror="this.onerror=null;this.style.display='none';document.getElementById('admLogoFb').classList.remove('hidden')">
+        <a href="../../index.php" class="inline-block mb-3">
+            <img src="../../logo/gray-walls-logo-charcoal.svg" alt="Gray Walls" class="h-11 w-auto mx-auto" onerror="this.onerror=null;this.style.display='none';document.getElementById('admLogoFb').classList.remove('hidden')">
             <span id="admLogoFb" class="hidden font-brand text-3xl font-extrabold text-black">Gray Walls</span>
         </a>
         <h1 class="text-3xl font-black text-black">Admin Login</h1>
@@ -183,7 +184,7 @@ body { font-family: 'Cairo', sans-serif; }
     </div>
 
     <div class="text-center mt-6">
-        <a href="index.php" class="inline-flex items-center gap-2 text-sm font-bold text-gray-500 hover:text-black transition-colors">
+        <a href="../../index.php" class="inline-flex items-center gap-2 text-sm font-bold text-gray-500 hover:text-black transition-colors">
             <i class="bi bi-arrow-left"></i>
             Back to Gray Walls Store
         </a>

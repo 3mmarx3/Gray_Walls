@@ -4,45 +4,16 @@ if (session_status() !== PHP_SESSION_ACTIVE) {
     session_start();
 }
 
-$dbCandidates = [
-    __DIR__ . '/../config/db.php',
-    __DIR__ . '/config/db.php',
-    __DIR__ . '/../../config/db.php',
-    __DIR__ . '/../includes/config/db.php',
-    __DIR__ . '/../../includes/config/db.php',
-    __DIR__ . '/db.php',
-];
-
-$dbLoaded = false;
-foreach ($dbCandidates as $dbFile) {
-    if (is_file($dbFile)) {
-        require_once $dbFile;
-        $dbLoaded = true;
-        break;
-    }
-}
-
-if (!$dbLoaded || !isset($pdo)) {
-    http_response_code(500);
-    exit('Database configuration file not found.');
-}
-
-function e(?string $v): string {
-    return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
-}
+require_once __DIR__ . '/includes/home_service.php';
+require_once __DIR__ . '/includes/components/product-card.php';
+GrayWallsTracking::init($pdo);
 
 function imgUrl(string $src, int $w = 1200): string {
-    if (strpos($src, 'http://') === 0 || strpos($src, 'https://') === 0 || strpos($src, '/') !== false) {
-        return $src;
-    }
-    return 'https://images.unsplash.com/photo-' . $src . '?auto=format&fit=crop&w=' . $w . '&q=70';
+    return gwImgUrl($src, $w);
 }
 
 function vidUrl(string $src): string {
-    if (strpos($src, 'http://') === 0 || strpos($src, 'https://') === 0 || strpos($src, '/') !== false) {
-        return $src;
-    }
-    return 'assets/videos/' . ltrim($src, '/');
+    return gwVidUrl($src);
 }
 
 $sessionId = session_id();
@@ -131,10 +102,25 @@ $cntStmt = $pdo->prepare('SELECT COALESCE(SUM(quantity), 0) FROM cart_items WHER
 $cntStmt->execute([$sessionId]);
 $initialCartCount = (int)$cntStmt->fetchColumn();
 
-$banners = [];
-foreach ($pdo->query('SELECT * FROM home_banners WHERE is_active = 1')->fetchAll() as $b) {
-    $banners[(string)$b['banner_key']] = $b;
-}
+$homeData = gwLoadHomepageData($pdo);
+$sectionsByKey   = $homeData['sectionsByKey'];
+$secEnabled      = $homeData['secEnabled'];
+$secOrder        = $homeData['secOrder'];
+$secVisClass     = $homeData['secVisClass'];
+$banners         = $homeData['banners'];
+$hero            = $homeData['hero'];
+$topCats         = $homeData['topCats'];
+$topSellers      = $homeData['topSellers'];
+$catProducts     = $homeData['catProducts'];
+$allSwatches     = $homeData['allSwatches'];
+$promoAds        = $homeData['promoAds'];
+$reviews         = $homeData['reviews'];
+$materialCards   = $homeData['materialCards'];
+$beforeAfterList = $homeData['beforeAfterList'];
+$projectTiles    = $homeData['projectTiles'];
+$reelsList       = $homeData['reelsList'];
+$calcDesigns     = $homeData['calcDesigns'];
+$calcMaterials   = $homeData['calcMaterials'];
 
 $topBar = $banners['top_bar'] ?? [
     'text_en' => 'Delivery across Egypt · Printed to your size · We confirm before printing',
@@ -146,68 +132,13 @@ $seasonOffer = $banners['season_offer'] ?? [
     'countdown_end' => '2026-12-01T23:59:59+02:00',
 ];
 
-$hero = $pdo->query('SELECT * FROM home_hero WHERE is_active = 1 ORDER BY id ASC LIMIT 1')->fetch() ?: [
-    'pill_en' => '25% off selected designs',
-    'pill_ar' => 'خصم ٢٥٪ على تصاميم مختارة',
-    'title_en' => 'Art on your wall,<br>made to measure.',
-    'title_ar' => 'فن على جدارك،<br>على مقاسك.',
-    'subtitle_en' => 'Choose from our collections or upload your own artwork. Printed to the centimetre on the material you select.',
-    'subtitle_ar' => 'اختار من مجموعاتنا أو ارفع تصميمك، ونطبعه بالسنتيمتر على الخامة اللي تناسبك.',
-    'img_src' => '1618220179428-22790b461013',
-    'video_src' => 'assets/videos/hero.mp4',
-];
-
-$topCats = $pdo->query('SELECT * FROM home_top_categories ORDER BY sort_order ASC, id ASC LIMIT 2')->fetchAll();
-
-$topSellers = $pdo->query('
-    SELECT p.*, c.slug AS cat_slug,
-           (SELECT pm.src FROM product_media pm WHERE pm.product_id = p.id AND pm.media_type = "img" ORDER BY pm.sort_order ASC, pm.id ASC LIMIT 1) AS main_img
-    FROM products p
-    JOIN categories c ON c.id = p.category_id
-    WHERE p.is_active = 1
-    ORDER BY p.discount_pct DESC, p.id ASC
-    LIMIT 4
-')->fetchAll();
-
-$catProducts = $pdo->query('
-    SELECT p.*, c.slug AS cat_slug, c.name_en AS cat_en, c.name_ar AS cat_ar,
-           (SELECT pm.src FROM product_media pm WHERE pm.product_id = p.id AND pm.media_type = "img" ORDER BY pm.sort_order ASC, pm.id ASC LIMIT 1) AS main_img
-    FROM products p
-    JOIN categories c ON c.id = p.category_id
-    WHERE p.is_active = 1
-    ORDER BY p.id ASC
-    LIMIT 8
-')->fetchAll();
-
-$allSwatches = [];
-foreach ($pdo->query('SELECT product_id, swatch_hex FROM product_colorways ORDER BY sort_order ASC, id ASC')->fetchAll() as $sw) {
-    $allSwatches[(int)$sw['product_id']][] = (string)$sw['swatch_hex'];
-}
-
-$promoAds = $pdo->query('SELECT * FROM home_promo_ads ORDER BY sort_order ASC, id ASC')->fetchAll();
-$reviews = $pdo->query('SELECT * FROM home_reviews ORDER BY sort_order ASC, id ASC')->fetchAll();
-$materialCards = $pdo->query('SELECT * FROM home_material_cards ORDER BY sort_order ASC, id ASC LIMIT 4')->fetchAll();
-$beforeAfterList = $pdo->query('SELECT * FROM home_before_after ORDER BY sort_order ASC, id ASC LIMIT 2')->fetchAll();
-$projectTiles = $pdo->query('SELECT * FROM home_project_tiles ORDER BY sort_order ASC, id ASC')->fetchAll();
-$reelsList = $pdo->query('SELECT * FROM home_reels ORDER BY sort_order ASC, id ASC')->fetchAll();
-
-$calcDesigns = $pdo->query('
-    SELECT p.id, p.name_en, p.name_ar, p.detail_img,
-           (SELECT pm.src FROM product_media pm WHERE pm.product_id = p.id AND pm.media_type = "img" ORDER BY pm.sort_order ASC, pm.id ASC LIMIT 1) AS main_img
-    FROM products p
-    WHERE p.is_active = 1
-    ORDER BY p.id ASC
-    LIMIT 6
-')->fetchAll();
-
-$calcMaterials = $pdo->query('SELECT id, name_en, name_ar, price_per_m2 FROM materials ORDER BY sort_order ASC, id ASC LIMIT 4')->fetchAll();
 $defaultCalcMat = $calcMaterials[0] ?? ['id' => 1, 'name_en' => 'Non-woven', 'name_ar' => 'نان وفن', 'price_per_m2' => 690];
 $defaultCalcDes = $calcDesigns[0] ?? ['id' => 1, 'name_en' => 'Misty Forest', 'name_ar' => 'غابة ضبابية', 'main_img' => '1448375240586-882707db888b', 'detail_img' => '1448375240586-882707db888b'];
 $defaultCalcImg = imgUrl((string)($defaultCalcDes['main_img'] ?: $defaultCalcDes['detail_img']), 1000);
 
 $tilesBySlot = [];
 foreach ($projectTiles as $pt) {
-    $tilesBySlot[(string)$pt['layout_slot']][] = $pt;
+    $tilesBySlot[(string)($pt['layout_slot'] ?? 'sub_1')][] = $pt;
 }
 $heroTallTile = $tilesBySlot['hero_tall'][0] ?? ($projectTiles[0] ?? null);
 $col2Top = $tilesBySlot['col2_top'][0] ?? ($projectTiles[1] ?? null);
@@ -476,60 +407,12 @@ main>section{position:relative;isolation:isolate}
 .r-dot.on{width:30px;background:#C19A6B}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.hero .rv>*{opacity:1!important;transform:none!important}.reveal{opacity:1;transform:none}.rev-track{animation:none!important;flex-wrap:wrap;width:auto;justify-content:center}*{animation:none!important;transition:none!important}}
 </style>
+<?= GrayWallsTracking::renderHeadScripts(gwBasePath()) ?>
 </head>
 <body class="bg-cream text-charcoal font-sans antialiased">
-<div id="sp" style="position:fixed;top:0;inset-inline:0;height:3px;background:#C19A6B;transform:scaleX(0);transform-origin:left;z-index:90;pointer-events:none"></div>
-
-<div class="bg-bronze text-cream text-center text-[11px] tracking-label uppercase py-2 px-4" data-ar="<?= e((string)$topBar['text_ar']) ?>"><?= e((string)$topBar['text_en']) ?></div>
-
-<header id="header" class="sticky top-0 z-50 bg-cream/95 backdrop-blur border-b border-linen">
-  <div class="max-w-[1400px] mx-auto px-5 flex items-center justify-between gap-6 h-[84px] transition-all" id="headerInner">
-    <a href="#top" class="shrink-0"><img id="logoFull" src="logo/gray-walls-logo-charcoal.svg" alt="Gray Walls" class="h-[56px] w-auto transition-all"></a>
-    <nav class="hidden lg:flex items-center gap-9 text-[12px] tracking-[.12em] uppercase font-medium self-stretch" aria-label="Main">
-      <div class="has-mega self-stretch flex items-center">
-        <a class="nav-link" href="#collections" data-ar="المجموعات">Collections</a>
-        <div class="mega"><div class="max-w-[1400px] mx-auto px-5 py-8 grid grid-cols-2 lg:grid-cols-5 gap-8">
-          <div><h4 data-ar="نباتي وزهور">Botanical & Floral</h4><a class="ml" href="#by-category" data-ar="نباتات">Botanical</a><a class="ml" href="#by-category" data-ar="زهور">Flowers</a><a class="ml" href="#by-category" data-ar="أوراق شجر">Leaves</a><a class="ml" href="#by-category" data-ar="استوائي">Tropical</a></div>
-          <div><h4 data-ar="طبيعة ومناظر">Landscapes & Nature</h4><a class="ml" href="#by-category" data-ar="غابات">Forest</a><a class="ml" href="#by-category" data-ar="جبال">Mountain</a><a class="ml" href="#by-category" data-ar="بحر">Ocean</a><a class="ml" href="#by-category" data-ar="صحراء وكثبان">Desert & Dunes</a></div>
-          <div><h4 data-ar="فن وتجريد">Art & Abstract</h4><a class="ml" href="#by-category" data-ar="تجريدي">Abstract</a><a class="ml" href="#by-category" data-ar="آرت ديكو">Art Deco</a><a class="ml" href="#by-category" data-ar="رخام">Marble</a><a class="ml" href="#by-category" data-ar="خط عربي">Arabic Calligraphy</a></div>
-          <div><h4 data-ar="حسب الغرفة">By Room</h4><a class="ml" href="#by-category" data-ar="غرفة معيشة">Living room</a><a class="ml" href="#by-category" data-ar="غرفة نوم">Bedroom</a><a class="ml" href="#by-category" data-ar="غرف الأطفال">Kids room</a><a class="ml" href="#by-category" data-ar="فنادق ومطاعم">Hotels & Restaurants</a></div>
-          <div class="flex flex-col gap-3">
-            <a href="categories.php" class="block relative h-[170px] overflow-hidden rounded-sm zoom"><img class="ph" data-u="1448375240586-882707db888b" alt=""><span class="ov" style="font-size:18px" data-ar="المجموعات">Collections</span></a>
-          </div>
-        </div></div>
-      </div>
-      <div class="self-stretch flex items-center"><a class="nav-link" href="#reviews" data-ar="آراء العملاء">Reviews</a></div>
-      <div class="self-stretch flex items-center"><a class="nav-link" href="#calculator" data-ar="حاسبة السعر">Calculator</a></div>
-      <div class="self-stretch flex items-center"><a class="nav-link" href="#materials" data-ar="الخامات">Materials</a></div>
-      <div class="self-stretch flex items-center"><a class="nav-link" href="#projects" data-ar="أعمالنا">Projects</a></div>
-      <div class="self-stretch flex items-center"><a class="nav-link" href="#contact" data-ar="تواصل معنا">Contact</a></div>
-    </nav>
-    <div class="flex items-center gap-1">
-      <button id="searchBtn" class="ico" aria-label="Search"><svg viewBox="0 0 24 24" fill="none" stroke="#222" stroke-width="1.5" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button>
-      <button id="cartBtn" class="ico" aria-label="Cart"><svg viewBox="0 0 24 24" fill="none" stroke="#222" stroke-width="1.5" stroke-linejoin="round"><path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 016 0v2"/></svg><b class="cnt" id="cartCnt"><?= $initialCartCount ?></b></button>
-      <button id="langBtn" class="ico" aria-label="Change language / تغيير اللغة"><svg viewBox="0 0 24 24" fill="none" stroke="#222" stroke-width="1.5" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg></button>
-      <a href="product.php" class="cta-h hidden xl:inline-flex"><span data-ar="صمّم جدارك">Design your wall</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
-      <button id="menuBtn" class="lg:hidden p-1" aria-label="Menu" aria-expanded="false"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#222" stroke-width="1.5"><path d="M3 7h18M3 12h18M3 17h18"/></svg></button>
-    </div>
-  </div>
-  <div id="mobileMenu" class="hidden lg:hidden border-t border-linen bg-cream">
-    <div class="px-5 py-4 flex flex-col text-[13px] tracking-[.12em] uppercase font-medium">
-      <a class="py-3 border-b border-linen" href="#collections" data-ar="المجموعات">Collections</a>
-      <a class="py-3 border-b border-linen" href="#reviews" data-ar="آراء العملاء">Reviews</a>
-      <a class="py-3 border-b border-linen" href="#calculator" data-ar="حاسبة السعر">Calculator</a>
-      <a class="py-3 border-b border-linen" href="#materials" data-ar="الخامات">Materials</a>
-      <a class="py-3 border-b border-linen" href="#projects" data-ar="أعمالنا">Projects</a>
-      <a class="py-3" href="#contact" data-ar="تواصل معنا">Contact</a>
-    </div>
-  </div>
-</header>
-
-<div id="search" role="dialog" aria-label="Search">
-  <div class="w-full max-w-2xl">
-    <div class="flex items-center gap-3 border-b border-greige pb-3"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#F4F0E9" stroke-width="1.5"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="searchIn" class="flex-1 bg-transparent text-cream text-2xl font-serif outline-none placeholder:text-greige" placeholder="Search designs, styles, materials" data-ar-ph="ابحث عن تصميم أو أسلوب أو خامة"><button id="searchX" class="text-cream text-3xl" aria-label="Close">×</button></div>
-    <div class="mt-6 flex flex-wrap gap-2 text-sm"><a href="search.php?category=nature" class="chip">Botanical</a><a href="search.php?category=nature" class="chip">Forest</a><a href="search.php?category=abstract" class="chip">Abstract</a><a href="#materials" class="chip">Vinyl</a><a href="#materials" class="chip">Peel & stick</a></div>
-  </div>
-</div>
+<?= GrayWallsTracking::renderBodyNoScript() ?>
+<script>window.__gwHomeHandlesLang = true;</script>
+<?php require __DIR__ . '/includes/navbar.php'; ?>
 
 <div class="bg-charcoal text-cream">
   <div class="max-w-[1400px] mx-auto px-5 py-3 grid grid-cols-1 sm:grid-cols-2 items-center gap-3 sm:gap-0">
@@ -543,16 +426,17 @@ main>section{position:relative;isolation:isolate}
   </div>
 </div>
 
-<main id="top">
+<main id="top" class="flex flex-col">
 
-<section class="hero relative min-h-[min(92vh,860px)] flex items-center justify-center text-center text-cream px-5 pt-10 pb-32 overflow-hidden">
+<?php if ($secEnabled('hero')): ?>
+<section style="order:<?= (int)$secOrder('hero', 1) ?>" class="hero relative min-h-[min(92vh,860px)] flex items-center justify-center text-center text-cream px-5 pt-10 pb-32 overflow-hidden <?= e($secVisClass('hero')) ?>">
   <img class="hero-img" src="<?= e(imgUrl((string)$hero['img_src'], 2000)) ?>" loading="eager" alt=""><?php if (!empty($hero['video_src'])): ?><video id="heroVid" muted loop playsinline autoplay preload="metadata"><source src="<?= e(vidUrl((string)$hero['video_src'])) ?>" type="video/mp4"></video><?php endif; ?>
   <div class="relative z-10 max-w-3xl rv">
     <a href="#collections" class="glass inline-flex items-center gap-2 rounded-full px-4 py-2 text-[12px] tracking-[.14em] uppercase mb-6"><span class="w-2 h-2 rounded-full bg-lightbronze"></span><span data-ar="<?= e((string)$hero['pill_ar']) ?>"><?= e((string)$hero['pill_en']) ?></span></a>
     <h1 class="font-serif font-medium text-[clamp(44px,8vw,100px)] leading-[1.05]" data-ar="<?= (string)$hero['title_ar'] ?>"><?= (string)$hero['title_en'] ?></h1>
     <p class="mt-6 text-lg text-linen max-w-xl mx-auto" data-ar="<?= e((string)$hero['subtitle_ar']) ?>"><?= e((string)$hero['subtitle_en']) ?></p>
     <div class="mt-9 flex flex-wrap justify-center gap-3">
-      <a href="product.php" class="bg-cream text-charcoal text-[12px] tracking-[.16em] uppercase font-medium px-8 py-4 rounded-sm hover:bg-linen transition-colors" data-ar="صمّم جدارك">Design your wall</a>
+      <a href="customize.php" class="bg-cream text-charcoal text-[12px] tracking-[.16em] uppercase font-medium px-8 py-4 rounded-sm hover:bg-linen transition-colors" data-ar="صمّم جدارك">Design your wall</a>
       <a href="#calculator" class="border border-cream text-cream text-[12px] tracking-[.16em] uppercase font-medium px-8 py-4 rounded-sm hover:bg-cream hover:text-charcoal transition-colors" data-ar="احسب تكلفة جدارك">Calculate wall cost</a>
     </div>
   </div>
@@ -561,8 +445,10 @@ main>section{position:relative;isolation:isolate}
     <button id="heroPP" class="glass absolute z-10 bottom-8 end-6 w-12 h-12 rounded-full flex items-center justify-center" aria-label="Pause video"><svg class="i-pause w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg><svg class="i-play w-5 h-5 hidden" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg></button>
   <?php endif; ?>
 </section>
+<?php endif; ?>
 
-<section id="collections" class="py-14 px-5 max-w-[1500px] mx-auto">
+<?php if ($secEnabled('top_categories') || $secEnabled('top_sellers') || $secEnabled('catalog_browse') || ($secEnabled('promo_banners') && !empty($promoAds))): ?>
+<section id="collections" style="order:<?= (int)$secOrder('top_categories', 2) ?>" class="py-14 px-5 max-w-[1500px] mx-auto w-full <?= e($secVisClass('top_categories')) ?>">
   <h2 class="font-serif font-medium text-[clamp(32px,4vw,48px)] mb-6 reveal" data-ar="أشهر الأقسام">Top Categories</h2>
   <div class="grid md:grid-cols-2 gap-5">
     <?php foreach ($topCats as $tc): ?>
@@ -581,38 +467,7 @@ main>section{position:relative;isolation:isolate}
   <div class="flex items-end justify-between mt-16 mb-6 reveal"><h2 class="font-serif font-medium text-[clamp(32px,4vw,48px)]" data-ar="الأكثر مبيعًا">Top Sellers</h2><a href="search.php" class="text-lg"><span data-ar="عرض الكل">Show all</span> <span class="arrow">→</span></a></div>
   <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
     <?php foreach ($topSellers as $ts): ?>
-      <?php
-        $tsId = (int)$ts['id'];
-        $tsImg = (string)($ts['main_img'] ?: $ts['detail_img']);
-        $tsAlt = (string)($ts['alt_img'] ?: $tsImg);
-        $tsSw = $allSwatches[$tsId] ?? [];
-      ?>
-      <div class="reveal zoom">
-        <div class="relative aspect-[4/5] overflow-hidden">
-          <a href="product.php?slug=<?= e((string)$ts['slug']) ?>&id=<?= $tsId ?>" class="block w-full h-full">
-            <img class="ph" src="<?= e(imgUrl($tsImg, 800)) ?>" loading="lazy" alt="<?= e((string)$ts['name_en']) ?>">
-            <img class="ph alt" src="<?= e(imgUrl($tsAlt, 800)) ?>" loading="lazy" alt="">
-          </a>
-          <?php if ((int)$ts['discount_pct'] > 0): ?>
-            <span class="badge sm"><?= (int)$ts['discount_pct'] ?>%</span>
-          <?php endif; ?>
-          <button class="addc" data-add="<?= $tsId ?>" aria-label="Add to cart"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 016 0v2"/></svg></button>
-        </div>
-        <a href="product.php?slug=<?= e((string)$ts['slug']) ?>&id=<?= $tsId ?>" class="block pt-4">
-          <span class="font-serif text-xl" data-ar="<?= e((string)$ts['name_ar']) ?>"><?= e((string)$ts['name_en']) ?></span>
-          <?php if ($tsSw): ?>
-            <span class="sw">
-              <?php foreach ($tsSw as $hex): ?><i style="background:<?= e($hex) ?>"></i><?php endforeach; ?>
-            </span>
-          <?php endif; ?>
-          <br>
-          <?php if (!empty($ts['old_price'])): ?>
-            <b class="font-normal text-[#B3261E]"><?= (int)round((float)$ts['base_price']) ?> <span data-ar="جنيه/م²">EGP/m²</span></b> <s class="text-taupe text-sm">(<?= (int)round((float)$ts['old_price']) ?>)</s>
-          <?php else: ?>
-            <b class="font-normal text-charcoal"><?= (int)round((float)$ts['base_price']) ?> <span data-ar="جنيه/م²">EGP/m²</span></b>
-          <?php endif; ?>
-        </a>
-      </div>
+      <?php gwRenderProductCard($ts, ['swatches' => $allSwatches[(int)$ts['id']] ?? [], 'show_category' => false]); ?>
     <?php endforeach; ?>
   </div>
 
@@ -661,45 +516,15 @@ main>section{position:relative;isolation:isolate}
 
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5" id="catGrid">
       <?php foreach ($catProducts as $cp): ?>
-        <?php
-          $cpId = (int)$cp['id'];
-          $cpImg = (string)($cp['main_img'] ?: $cp['detail_img']);
-          $cpAlt = (string)($cp['alt_img'] ?: $cpImg);
-          $cpSw = $allSwatches[$cpId] ?? [];
-        ?>
-        <div class="cat-item reveal zoom" data-cat="<?= e((string)$cp['cat_slug']) ?>">
-          <div class="relative aspect-[4/5] overflow-hidden">
-            <a href="product.php?slug=<?= e((string)$cp['slug']) ?>&id=<?= $cpId ?>" class="block w-full h-full">
-              <img class="ph" src="<?= e(imgUrl($cpImg, 800)) ?>" loading="lazy" alt="<?= e((string)$cp['name_en']) ?>">
-              <img class="ph alt" src="<?= e(imgUrl($cpAlt, 800)) ?>" loading="lazy" alt="">
-            </a>
-            <?php if ((int)$cp['discount_pct'] > 0): ?>
-              <span class="badge sm"><?= (int)$cp['discount_pct'] ?>%</span>
-            <?php endif; ?>
-            <button class="addc" data-add="<?= $cpId ?>" aria-label="Add to cart"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 016 0v2"/></svg></button>
-          </div>
-          <a href="product.php?slug=<?= e((string)$cp['slug']) ?>&id=<?= $cpId ?>" class="block pt-4">
-            <span class="text-[11px] uppercase tracking-[.14em] text-bronze" data-ar="<?= e((string)$cp['cat_ar']) ?>"><?= e((string)$cp['cat_en']) ?></span><br>
-            <span class="font-serif text-xl" data-ar="<?= e((string)$cp['name_ar']) ?>"><?= e((string)$cp['name_en']) ?></span>
-            <?php if ($cpSw): ?>
-              <span class="sw">
-                <?php foreach ($cpSw as $hex): ?><i style="background:<?= e($hex) ?>"></i><?php endforeach; ?>
-              </span>
-            <?php endif; ?>
-            <br>
-            <?php if (!empty($cp['old_price'])): ?>
-              <b class="font-normal text-[#B3261E]"><?= (int)round((float)$cp['base_price']) ?> <span data-ar="جنيه/م²">EGP/m²</span></b> <s class="text-taupe text-sm">(<?= (int)round((float)$cp['old_price']) ?>)</s>
-            <?php else: ?>
-              <b class="font-normal text-charcoal"><?= (int)round((float)$cp['base_price']) ?> <span data-ar="جنيه/م²">EGP/m²</span></b>
-            <?php endif; ?>
-          </a>
-        </div>
+        <?php gwRenderProductCard($cp, ['swatches' => $allSwatches[(int)$cp['id']] ?? [], 'show_category' => true, 'class' => 'cat-item']); ?>
       <?php endforeach; ?>
     </div>
   </div>
 </section>
+<?php endif; ?>
 
-<section id="reviews" class="rev-sec py-20 text-cream">
+<?php if ($secEnabled('reviews') && !empty($reviews)): ?>
+<section id="reviews" style="order:<?= (int)$secOrder('reviews', 6) ?>" class="rev-sec py-20 text-cream <?= e($secVisClass('reviews')) ?>">
   <div class="rev-glow"></div>
   <div class="rev-glow-2"></div>
   <div class="relative max-w-[1400px] mx-auto px-5 mb-10 flex flex-col md:flex-row md:items-end justify-between gap-6 reveal">
@@ -735,8 +560,10 @@ main>section{position:relative;isolation:isolate}
     </div>
   </div>
 </section>
+<?php endif; ?>
 
-<section id="calculator" class="calc-sec py-20 border-b border-linen">
+<?php if ($secEnabled('wall_calculator') && !empty($calcDesigns) && !empty($calcMaterials)): ?>
+<section id="calculator" style="order:<?= (int)$secOrder('wall_calculator', 7) ?>" class="calc-sec py-20 border-b border-linen <?= e($secVisClass('wall_calculator')) ?>">
   <div class="max-w-[1400px] mx-auto px-5">
     <div class="reveal mb-10 flex flex-col md:flex-row md:items-end justify-between gap-4">
       <div class="max-w-2xl">
@@ -894,8 +721,10 @@ main>section{position:relative;isolation:isolate}
     </div>
   </div>
 </section>
+<?php endif; ?>
 
-<section id="materials" class="py-14 bg-cream">
+<?php if ($secEnabled('materials') && !empty($materialCards)): ?>
+<section id="materials" style="order:<?= (int)$secOrder('materials', 8) ?>" class="py-14 bg-cream <?= e($secVisClass('materials')) ?>">
   <div class="max-w-[1400px] mx-auto px-5 mb-8 reveal"><p class="eyebrow" data-ar="خاماتنا">Materials</p><h2 class="font-serif font-medium text-[clamp(32px,4.5vw,52px)] leading-[1.1]" data-ar="منتجاتنا">Our Products</h2></div>
   <div class="grid grid-cols-2 lg:grid-cols-4 gap-1">
     <?php foreach ($materialCards as $mc): ?>
@@ -909,8 +738,10 @@ main>section{position:relative;isolation:isolate}
     <?php endforeach; ?>
   </div>
 </section>
+<?php endif; ?>
 
-<section id="before-after" class="py-14 bg-cream">
+<?php if ($secEnabled('before_after') && !empty($beforeAfterList)): ?>
+<section id="before-after" style="order:<?= (int)$secOrder('before_after', 9) ?>" class="py-14 bg-cream <?= e($secVisClass('before_after')) ?>">
   <div class="max-w-[1400px] mx-auto px-5">
     <div class="reveal mb-8"><p class="eyebrow" data-ar="قبل وبعد">Before & After</p><h2 class="font-serif font-medium text-[clamp(34px,5vw,56px)] leading-[1.1]" data-ar="اسحب وشوف الفرق">Drag to see the difference</h2></div>
     <div class="grid md:grid-cols-2 gap-5">
@@ -927,8 +758,10 @@ main>section{position:relative;isolation:isolate}
     </div>
   </div>
 </section>
+<?php endif; ?>
 
-<section id="projects" class="py-14 bg-white">
+<?php if ($secEnabled('projects') && !empty($projectTiles)): ?>
+<section id="projects" style="order:<?= (int)$secOrder('projects', 10) ?>" class="py-14 bg-white <?= e($secVisClass('projects')) ?>">
   <div class="max-w-[1600px] mx-auto px-5">
     <div class="reveal mb-8"><p class="eyebrow" data-ar="أعمالنا">Projects</p><h2 class="font-serif font-medium text-[clamp(34px,5vw,56px)] leading-[1.1]" data-ar="جدران حقيقية، عملاء حقيقيين">Real walls, real spaces</h2><p class="text-umber mt-2" data-ar="صور وفيديوهات من بيوت عملائنا.">Photos and videos from our clients' homes.</p></div>
     <div class="grid grid-cols-2 lg:grid-cols-[1.7fr_1fr_1fr] gap-4 lg:gap-5">
@@ -972,8 +805,10 @@ main>section{position:relative;isolation:isolate}
     </div>
   </div>
 </section>
+<?php endif; ?>
 
-<section id="reels" class="reels-sec py-20 text-cream">
+<?php if ($secEnabled('reels') && !empty($reelsList)): ?>
+<section id="reels" style="order:<?= (int)$secOrder('reels', 11) ?>" class="reels-sec py-20 text-cream <?= e($secVisClass('reels')) ?>">
   <div class="rglow"></div>
   <div class="relative max-w-[1400px] mx-auto px-5 text-center reveal">
     <p class="eyebrow !text-lightbronze" data-ar="تابعنا على انستجرام">Follow us on Instagram</p>
@@ -990,14 +825,19 @@ main>section{position:relative;isolation:isolate}
     <button class="r-side-btn end-4 sm:end-8 hidden md:flex" id="rNext" aria-label="Next"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
 
     <div class="rl-s relative" id="rs">
-      <?php foreach ($reelsList as $rl): ?>
-        <article class="reel" data-src="<?= e(vidUrl((string)$rl['video_src'])) ?>">
+      <?php foreach ($reelsList as $rl):
+          $rVid = trim((string)($rl['external_video_url'] ?? '')) !== '' ? (string)$rl['external_video_url'] : vidUrl((string)($rl['video_src'] ?? ''));
+          $rHref = trim((string)($rl['cta_url'] ?? '')) !== '' ? (string)$rl['cta_url'] : (!empty($rl['prod_slug']) ? ('product.php?slug=' . rawurlencode((string)$rl['prod_slug'])) : 'product.php');
+          $rCtaEn = trim((string)($rl['cta_text_en'] ?? '')) ?: 'Shop this wallpaper';
+          $rCtaAr = trim((string)($rl['cta_text_ar'] ?? '')) ?: 'تسوّق هذا الورق';
+      ?>
+        <article class="reel" data-src="<?= e($rVid) ?>">
           <img class="ph" src="<?= e(imgUrl((string)$rl['poster_src'], 600)) ?>" loading="lazy" alt="">
           <video muted loop playsinline preload="none"></video>
           <span class="rsh"></span><span class="rpg"><i></i></span>
           <div class="rtop"><span class="rav"><i></i></span><b class="font-medium"><?= e((string)$rl['handle_label']) ?></b><span class="rf" data-ar="تابع">Follow</span></div>
           <span class="pi"><svg viewBox="0 0 24 24" fill="#F4F0E9"><path d="M7 4.5v15l13-7.5z"/></svg></span>
-          <div class="rbot"><p class="font-serif text-xl leading-snug" data-ar="<?= e((string)$rl['title_ar']) ?>"><?= e((string)$rl['title_en']) ?></p><a href="product.php" class="rshop"><span data-ar="تسوّق هذا الورق">Shop this wallpaper</span><span class="arrow">→</span></a></div>
+          <div class="rbot"><p class="font-serif text-xl leading-snug" data-ar="<?= e((string)$rl['title_ar']) ?>"><?= e((string)$rl['title_en']) ?></p><a href="<?= e($rHref) ?>" class="rshop"><span data-ar="<?= e($rCtaAr) ?>"><?= e($rCtaEn) ?></span><span class="arrow">→</span></a></div>
         </article>
       <?php endforeach; ?>
     </div>
@@ -1005,55 +845,11 @@ main>section{position:relative;isolation:isolate}
     <div class="flex justify-center gap-2 mt-2" id="rDots"></div>
   </div>
 </section>
+<?php endif; ?>
 
 </main>
 
-<footer id="contact" class="bg-charcoal text-greige">
-  <div class="grid lg:grid-cols-2">
-    <div class="fphoto flex items-end p-8 sm:p-12 text-cream">
-      <img src="<?= e(imgUrl('1616486338812-3dadae4b4ace', 1400)) ?>" loading="lazy" alt="">
-      <div class="w-full max-w-lg">
-        <h2 class="font-serif font-medium text-[clamp(30px,4vw,48px)] leading-[1.1]" data-ar="خلينا نبدأ جدارك الجاي">Let's begin your next wall</h2>
-        <p class="mt-3 text-linen" data-ar="سيب إيميلك ونبعتلك مجموعاتنا الجديدة وأفكار للتصميم. من غير إزعاج.">Leave your email for new collections and design ideas. Never noisy.</p>
-        <form id="newsForm" class="mt-6 flex flex-col sm:flex-row gap-3" novalidate>
-          <label for="email" class="sr-only">Email</label>
-          <input id="email" type="email" placeholder="you@email.com" data-ar-ph="إيميلك" class="field flex-1" dir="ltr">
-          <button type="submit" class="bg-cream text-charcoal text-[12px] tracking-[.16em] uppercase font-medium px-7 py-4 rounded-sm hover:bg-lightbronze transition-colors cursor-pointer" data-ar="اشترك">Subscribe</button>
-        </form>
-        <p id="newsMsg" class="mt-3 text-sm text-lightbronze min-h-[1.25rem]" role="status"></p>
-      </div>
-    </div>
-    <div class="px-8 sm:px-12 py-12 flex flex-col justify-between gap-10 text-sm">
-      <div class="grid gap-5">
-        <div class="flex items-center gap-4"><svg class="w-7 h-7 text-lightbronze shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7z"/><circle cx="7" cy="17.5" r="1.5"/><circle cx="17" cy="17.5" r="1.5"/></svg><div><b class="block text-cream font-medium" data-ar="توصيل لكل مصر">Delivery across Egypt</b><span data-ar="لحد باب البيت">Right to your door</span></div></div>
-        <div class="flex items-center gap-4"><svg class="w-7 h-7 text-lightbronze shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 17L17 3l4 4L7 21z"/></svg><div><b class="block text-cream font-medium" data-ar="مطبوع على مقاسك">Made to measure</b><span data-ar="بالسنتيمتر">To the centimetre</span></div></div>
-        <div class="flex items-center gap-4"><svg class="w-7 h-7 text-lightbronze shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4 5h16v11H9l-5 4z"/></svg><div><b class="block text-cream font-medium" data-ar="دعم على الواتساب">WhatsApp support</b><span data-ar="نرد عليك بسرعة">We reply fast</span></div></div>
-      </div>
-      <div class="grid grid-cols-2 sm:grid-cols-3 gap-8 pt-8 border-t border-ink">
-        <div><b class="foot-h" data-ar="تسوّق">Shop</b><a class="foot-a" href="categories.php" data-ar="المجموعات">Collections</a><a class="foot-a" href="#materials" data-ar="الخامات">Materials</a><a class="foot-a" href="#calculator" data-ar="حاسبة السعر">Calculator</a><a class="foot-a" href="product.php" data-ar="صمّم جدارك">Custom Design</a></div>
-        <div><b class="foot-h" data-ar="الشركة">Company</b><a class="foot-a" href="#projects" data-ar="أعمالنا">Projects</a><a class="foot-a" href="#reviews" data-ar="آراء العملاء">Reviews</a><a class="foot-a" href="profile.php" data-ar="حسابي">My Profile</a></div>
-        <div class="col-span-2 sm:col-span-1"><b class="foot-h" data-ar="تواصل معنا">Contact</b><a class="foot-a" href="mailto:hello@graywalls.com" dir="ltr" style="text-align:start">hello@graywalls.com</a><a class="foot-a" href="tel:+20000000000" dir="ltr" style="text-align:start">+20 000 000 0000</a><span class="foot-a" data-ar="القاهرة · كل يوم ١٠ص – ٨م">Cairo · Daily 10am – 8pm</span></div>
-      </div>
-    </div>
-  </div>
-  <div class="border-t border-ink">
-    <div class="max-w-[1400px] mx-auto px-5 py-5 flex flex-col md:flex-row justify-between items-center gap-4 text-[12px] text-taupe">
-      <img src="logo/gray-walls-logo-cream.svg" alt="Gray Walls" class="h-10 w-auto">
-      <div class="flex gap-3">
-        <a class="soc" href="https://instagram.com/graywalls" target="_blank" rel="noopener" aria-label="Instagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".8" fill="currentColor"/></svg></a>
-        <a class="soc" href="#" aria-label="Facebook"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M14 8V6.5c0-.8.3-1.2 1.3-1.2H17V2h-2.6C11.6 2 10 3.7 10 6.2V8H8v3.3h2V22h4V11.3h2.7L17 8z"/></svg></a>
-        <a class="soc" href="#" aria-label="TikTok"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M16.5 2h-3.2v12.4a2.6 2.6 0 11-2.6-2.6c.3 0 .5 0 .8.1V8.6a5.8 5.8 0 105 5.8V8.2a7 7 0 004 1.3V6.3a4 4 0 01-4-4.3z"/></svg></a>
-        <a class="soc" href="https://wa.me/20000000000" aria-label="WhatsApp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 21l1.5-4.5A8.5 8.5 0 1112 20.5a8.5 8.5 0 01-4-1z"/><path d="M9 8.5c0 3.5 3 6.5 6.5 6.5l1-1.5-2-1-1 .7a4 4 0 01-2-2l.7-1-1-2z" fill="currentColor"/></svg></a>
-      </div>
-      <span class="flex items-center gap-5">© <span id="year"></span> Gray Walls<a href="#" class="hover:text-cream" data-ar="الخصوصية">Privacy</a><a href="#" class="hover:text-cream" data-ar="الشروط">Terms</a><a href="#top" class="top" aria-label="Back to top"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></a></span>
-    </div>
-  </div>
-</footer>
-
-<div id="floatCta" class="fixed bottom-5 end-5 z-40 flex flex-col gap-3 opacity-0 pointer-events-none translate-y-3 transition-all">
-  <a href="https://wa.me/20000000000" class="fab bg-[#25D366] text-white" aria-label="WhatsApp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 21l1.5-4.5A8.5 8.5 0 1112 20.5a8.5 8.5 0 01-4-1z"/><path d="M9 8.5c0 3.5 3 6.5 6.5 6.5l1-1.5-2-1-1 .7a4 4 0 01-2-2l.7-1-1-2z" fill="currentColor"/></svg></a>
-  <a href="product.php" class="fab bg-charcoal text-cream" aria-label="Design your wall"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/></svg></a>
-</div>
+<?php require __DIR__ . '/includes/footer.php'; ?>
 
 <script>
 (function(){
@@ -1120,6 +916,7 @@ $$('[data-add]').forEach(function(b){
       if(d&&d.ok&&cc){
         cc.textContent=d.cart_count;
         cc.animate([{transform:'scale(1)'},{transform:'scale(1.5)'},{transform:'scale(1)'}],{duration:350});
+        if(typeof window.gwTrack==='function'){window.gwTrack('add_to_cart',{item_id:pid});}
       }
     });
   });
@@ -1381,6 +1178,7 @@ $('#newsForm').addEventListener('submit',function(e){
     if(d&&d.ok){
       m.textContent=ar?'شكرًا. تم الاشتراك.':'Thank you. You are subscribed.';
       e.target.reset();
+      if(typeof window.gwTrack==='function'){window.gwTrack('form_submit',{form_name:'newsletter'});}
     }else{
       m.textContent=ar?'اكتب إيميل صحيح.':'Please enter a valid email.';
     }

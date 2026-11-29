@@ -1,8 +1,6 @@
 <?php
 declare(strict_types=1);
-if (session_status() !== PHP_SESSION_ACTIVE) {
-    session_start();
-}
+require_once __DIR__ . '/../includes/session.php';
 
 $dbCandidates = [
     __DIR__ . '/../config/db.php',
@@ -109,7 +107,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'regis
 
         echo json_encode([
             'ok' => true,
-            'redirect' => 'products.php',
+            'redirect' => 'profile.php',
         ], JSON_UNESCAPED_UNICODE);
         exit;
     } catch (Throwable $ex) {
@@ -120,7 +118,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'regis
 }
 
 if (!empty($_SESSION['gw_user'])) {
-    $dest = (($_SESSION['gw_user']['role'] ?? '') === 'admin') ? 'admin_payments.php' : 'products.php';
+    $dest = (($_SESSION['gw_user']['role'] ?? '') === 'admin') ? '../admin/index.php' : 'profile.php';
     header('Location: ' . $dest);
     exit;
 }
@@ -132,18 +130,18 @@ if (!empty($_SESSION['gw_user'])) {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Create Account — Gray Walls</title>
 <meta name="description" content="Create your Gray Walls account to save wall sizes, delivery address, and get instant quotes.">
-<link rel="icon" href="logo/gray-walls-G-charcoal.png">
+<link rel="icon" href="../logo/gray-walls-G-charcoal.png">
 <script src="https://cdn.tailwindcss.com"></script>
 <script>
 tailwind.config={theme:{extend:{colors:{charcoal:'#1E1E1C',umber:'#6A5F4E',taupe:'#8A8479',greige:'#B7B2A6',linen:'#E8E5DF',cream:'#F7F5F0',bronze:'#765338',lightbronze:'#C19A6B',ink:'#2B2A28'},fontFamily:{serif:['TM Serif','Georgia','serif'],sans:['TM Sans','Helvetica Neue','Arial','sans-serif']},letterSpacing:{label:'.2em'}}}}
 </script>
 <style>
-@font-face{font-family:'TM Serif';src:url('fonts/thmanyahserifdisplay-Regular.woff2') format('woff2');font-weight:400;font-display:swap}
-@font-face{font-family:'TM Serif';src:url('fonts/thmanyahserifdisplay-Medium.woff2') format('woff2');font-weight:500;font-display:swap}
-@font-face{font-family:'TM Serif';src:url('fonts/thmanyahserifdisplay-Bold.woff2') format('woff2');font-weight:700;font-display:swap}
-@font-face{font-family:'TM Sans';src:url('fonts/thmanyahsans-Regular.woff2') format('woff2');font-weight:400;font-display:swap}
-@font-face{font-family:'TM Sans';src:url('fonts/thmanyahsans-Medium.woff2') format('woff2');font-weight:500;font-display:swap}
-@font-face{font-family:'TM Sans';src:url('fonts/thmanyahsans-Bold.woff2') format('woff2');font-weight:700;font-display:swap}
+@font-face{font-family:'TM Serif';src:url('../fonts/thmanyahserifdisplay-Regular.woff2') format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:'TM Serif';src:url('../fonts/thmanyahserifdisplay-Medium.woff2') format('woff2');font-weight:500;font-display:swap}
+@font-face{font-family:'TM Serif';src:url('../fonts/thmanyahserifdisplay-Bold.woff2') format('woff2');font-weight:700;font-display:swap}
+@font-face{font-family:'TM Sans';src:url('../fonts/thmanyahsans-Regular.woff2') format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:'TM Sans';src:url('../fonts/thmanyahsans-Medium.woff2') format('woff2');font-weight:500;font-display:swap}
+@font-face{font-family:'TM Sans';src:url('../fonts/thmanyahsans-Bold.woff2') format('woff2');font-weight:700;font-display:swap}
 html,body{overflow-x:clip;max-width:100%;background:#FFFFFF}
 body{line-height:1.7;color:#1E1E1C}
 [dir="rtl"] body{line-height:1.9}
@@ -174,26 +172,16 @@ select.field-in{appearance:none;background-image:url("data:image/svg+xml,%3Csvg 
 .soc-btn{height:52px;display:inline-flex;align-items:center;justify-content:center;gap:10px;width:100%;padding:0 16px;border:1.5px solid #DFDBD2;border-radius:12px;background:#FFFFFF;font-size:13px;font-weight:500;color:#1E1E1C;transition:all .2s;cursor:pointer}
 .soc-btn:hover{border-color:#1E1E1C;background:#F7F5F0}
 </style>
+<?php require_once __DIR__ . "/../includes/tracking/Tracking.php"; GrayWallsTracking::init($pdo); echo GrayWallsTracking::renderHeadScripts("../"); ?>
 </head>
 <body class="bg-white text-charcoal font-sans antialiased min-h-screen flex flex-col">
 
-<header class="border-b border-linen bg-white">
-  <div class="max-w-[1520px] mx-auto px-5 sm:px-8 h-[78px] flex items-center justify-between gap-4">
-    <a href="index.php" class="shrink-0">
-      <img id="logoFull" src="logo/gray-walls-logo-charcoal.svg" alt="Gray Walls" class="h-[46px] w-auto" onerror="this.onerror=null;this.style.display='none';document.getElementById('logoFb').classList.remove('hidden')">
-      <span id="logoFb" class="logo-fb hidden">Gray Walls</span>
-    </a>
-    <a href="products.php" class="text-xs sm:text-sm font-medium text-umber hover:text-charcoal transition-colors inline-flex items-center gap-2">
-      <span class="arrow">←</span>
-      <span data-ar="العودة للتصاميم">Back to Murals</span>
-    </a>
-  </div>
-</header>
+<?php echo GrayWallsTracking::renderBodyNoScript(); require __DIR__ . "/../includes/navbar.php"; ?>
 
 <main class="flex-1 max-w-[1520px] w-full mx-auto px-5 sm:px-8 py-8 sm:py-12 grid lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
 
   <section class="auth-panel hidden lg:flex lg:col-span-6 flex-col justify-between p-10 xl:p-14 text-white">
-    <img src="https://images.unsplash.com/photo-1618220179428-22790b461013?auto=format&fit=crop&w=1800&q=80" alt="Gray Walls Interior" onerror="this.onerror=null;this.src='assets/wall-art-hires.jpg'">
+    <img src="https://images.unsplash.com/photo-1618220179428-22790b461013?auto=format&fit=crop&w=1800&q=80" alt="Gray Walls Interior" onerror="this.onerror=null;this.src='../assets/wall-art-hires.jpg'">
     <div class="relative z-10">
       <span class="inline-flex items-center gap-2.5 rounded-full bg-white/15 backdrop-blur-md border border-white/20 px-4 py-2 text-xs tracking-[.16em] uppercase text-white">
         <span class="w-2 h-2 rounded-full bg-lightbronze"></span>
@@ -422,5 +410,6 @@ var saved=null;try{saved=localStorage.getItem('gw-lang')}catch(e){}
 if(saved==='ar')setLang('ar');
 })();
 </script>
+<?php require __DIR__ . "/../includes/footer.php"; ?>
 </body>
 </html>

@@ -1,0 +1,13 @@
+RewriteEngine On
+
+# Protect sensitive files
+<FilesMatch "\.(sql|env|log|ini|sh)$">
+    Require all denied
+</FilesMatch>
+
+# Route clean root storefront links to pages/ and auth/ when root file does not exist
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteRule ^(products|product|categories|search|cart|checkout|order_receipt|customize|about|contact|wishlist)\.php$ pages/$1.php [L,QSA]
+
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteRule ^(login|register|profile)\.php$ auth/$1.php [L,QSA]

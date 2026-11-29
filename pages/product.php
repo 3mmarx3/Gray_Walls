@@ -186,9 +186,8 @@ if ($related) {
     }
 }
 
-$favStmt = $pdo->prepare('SELECT 1 FROM favorites WHERE session_id = ? AND product_id = ?');
-$favStmt->execute([$sessionId, $pid]);
-$isFavorite = (bool)$favStmt->fetchColumn();
+require_once __DIR__ . '/../includes/wishlist_service.php';
+$isFavorite = in_array($pid, gwGetWishlistProductIds($pdo), true);
 
 $cntStmt = $pdo->prepare('SELECT COALESCE(SUM(quantity), 0) FROM cart_items WHERE session_id = ?');
 $cntStmt->execute([$sessionId]);
@@ -281,7 +280,8 @@ main>section{overflow-x:clip;position:relative;isolation:isolate}
 
 .fav-btn{width:40px;height:40px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#1E1E1C;transition:background .2s,color .2s;cursor:pointer}
 .fav-btn:hover{background:#F7F5F0}
-.fav-btn.on svg{fill:#765338;stroke:#765338}
+.fav-btn.on svg,.fav-btn.is-saved svg{fill:#765338;stroke:#765338}
+.fav-btn.is-loading{opacity:.5;pointer-events:none}
 
 .dim-box{display:flex;align-items:center;border:1px solid #1E1E1C;border-radius:8px;padding:0 14px;height:52px;background:#FFFFFF;transition:border-color .2s}
 .dim-box:focus-within{border-color:#765338}
@@ -361,15 +361,17 @@ main>section{overflow-x:clip;position:relative;isolation:isolate}
 .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(20px);background:#1E1E1C;color:#FFFFFF;padding:13px 24px;border-radius:99px;font-size:13px;z-index:90;opacity:0;pointer-events:none;transition:all .35s}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 </style>
+<?php require_once __DIR__ . "/../includes/tracking/Tracking.php"; GrayWallsTracking::init($pdo); echo GrayWallsTracking::renderHeadScripts("../"); ?>
 </head>
 <body class="bg-white text-charcoal font-sans antialiased">
+<?php echo GrayWallsTracking::renderBodyNoScript(); require __DIR__ . "/../includes/navbar.php"; ?>
 <div id="sp" style="position:fixed;top:0;inset-inline:0;height:3px;background:#C19A6B;transform:scaleX(0);transform-origin:left;z-index:90;pointer-events:none"></div>
 
 <main id="top" class="bg-white">
 
 <section class="pt-8 pb-16 px-5 max-w-[1400px] mx-auto">
   <nav class="flex flex-wrap items-center gap-2 text-xs text-taupe mb-8" aria-label="Breadcrumb">
-    <a href="index.php" class="hover:text-charcoal transition-colors" data-ar="الرئيسية">Home</a>
+    <a href="../index.php" class="hover:text-charcoal transition-colors" data-ar="الرئيسية">Home</a>
     <span>/</span>
     <a href="products.php?category=<?= e((string)$product['cat_slug']) ?>" class="hover:text-charcoal transition-colors" data-ar="<?= e((string)$product['cat_ar']) ?>"><?= e((string)$product['cat_en']) ?></a>
     <span>/</span>
@@ -415,7 +417,7 @@ main>section{overflow-x:clip;position:relative;isolation:isolate}
           <?php endif; ?>
           <h1 class="font-serif font-medium text-[clamp(32px,4vw,46px)] leading-[1.08] mt-1 text-charcoal" data-ar="<?= e((string)$product['name_ar']) ?>"><?= e((string)$product['name_en']) ?></h1>
         </div>
-        <button id="favBtn" type="button" class="fav-btn shrink-0 mt-1<?= $isFavorite ? ' on' : '' ?>" aria-label="Save to favourites">
+        <button id="favBtn" type="button" data-wish-id="<?= (int)$product['id'] ?>" aria-pressed="<?= $isFavorite ? 'true' : 'false' ?>" class="fav-btn shrink-0 mt-1<?= $isFavorite ? ' on is-saved' : '' ?>" aria-label="<?= $isFavorite ? 'Remove from wishlist' : 'Add to wishlist' ?>">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z"/></svg>
         </button>
       </div>
@@ -765,45 +767,12 @@ main>section{overflow-x:clip;position:relative;isolation:isolate}
     <a href="products.php" class="text-base"><span data-ar="عرض الكل">Show all</span> <span class="arrow">→</span></a>
   </div>
   <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
-    <?php foreach ($related as $rel): ?>
-      <?php
-        $rid = (int)$rel['id'];
-        $rImg = (string)($rel['main_img'] ?: ($rel['detail_img'] ?? ''));
-        $rAlt = (string)($rel['alt_img'] ?: $rImg);
-        $rSw = $relSwatches[$rid] ?? [];
-      ?>
-      <div class="reveal zoom">
-        <div class="relative aspect-[4/5] overflow-hidden">
-          <a href="product.php?slug=<?= e((string)$rel['slug']) ?>&id=<?= $rid ?>" class="block w-full h-full">
-            <img class="ph" src="<?= e(imgUrl($rImg, 800)) ?>" loading="lazy" alt="<?= e((string)$rel['name_en']) ?>" onerror="this.onerror=null;this.src='assets/wall-art-hires.jpg'">
-            <img class="ph alt" src="<?= e(imgUrl($rAlt, 800)) ?>" loading="lazy" alt="" onerror="this.onerror=null;this.src='assets/wall-art-hires.jpg'">
-          </a>
-          <?php if ((int)($rel['discount_pct'] ?? 0) > 0): ?>
-            <span class="badge sm"><?= (int)$rel['discount_pct'] ?>%</span>
-          <?php endif; ?>
-          <button class="addc" data-add="<?= $rid ?>" aria-label="Add to cart">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 016 0v2"/></svg>
-          </button>
-        </div>
-        <a href="product.php?slug=<?= e((string)$rel['slug']) ?>&id=<?= $rid ?>" class="block pt-4">
-          <span class="font-serif text-xl" data-ar="<?= e((string)$rel['name_ar']) ?>"><?= e((string)$rel['name_en']) ?></span>
-          <?php if ($rSw): ?>
-            <span class="sw">
-              <?php foreach ($rSw as $hex): ?>
-                <i style="background:<?= e((string)$hex) ?>"></i>
-              <?php endforeach; ?>
-            </span>
-          <?php endif; ?>
-          <br>
-          <?php if (!empty($rel['old_price'])): ?>
-            <b class="font-normal text-[#B3261E]"><?= (int)$rel['base_price'] ?> <span data-ar="جنيه/م²">EGP/m²</span></b>
-            <s class="text-taupe text-sm">(<?= (int)$rel['old_price'] ?>)</s>
-          <?php else: ?>
-            <b class="font-normal text-charcoal"><?= (int)$rel['base_price'] ?> <span data-ar="جنيه/م²">EGP/m²</span></b>
-          <?php endif; ?>
-        </a>
-      </div>
-    <?php endforeach; ?>
+    <?php
+      require_once __DIR__ . '/../includes/components/product-card.php';
+      foreach ($related as $rel):
+        gwRenderProductCard($rel, ['swatches' => $relSwatches[(int)$rel['id']] ?? [], 'show_category' => false]);
+      endforeach;
+    ?>
   </div>
 </section>
 <?php endif; ?>
@@ -959,14 +928,7 @@ function postAction(payload,cb){
     .catch(function(){});
 }
 
-$('#favBtn').addEventListener('click',function(){
-  var btn=this;
-  postAction({action:'toggle_favorite',product_id:productId},function(d){
-    if(!d||!d.ok)return;
-    btn.classList.toggle('on',!!d.saved);
-    showToast(d.saved?(lang==='ar'?'تم الحفظ في المفضلة':'Saved to favourites'):(lang==='ar'?'تمت الإزالة من المفضلة':'Removed from favourites'));
-  });
-});
+/* Wishlist toggle for #favBtn is handled by the global [data-wish-id] controller in includes/footer.php */
 
 function addCart(pid,isMain){
   var payload={
@@ -1054,5 +1016,7 @@ var saved=null;try{saved=localStorage.getItem('gw-lang')}catch(e){}
 if(saved==='ar')setLang('ar');
 })();
 </script>
+<script>document.addEventListener("DOMContentLoaded",function(){if(typeof window.gwTrack==="function" && <?php echo !empty($product) ? "true" : "false"; ?>){window.gwTrack('view_item',{item_id:<?php echo (int)($product['id'] ?? 0); ?>,item_name:<?php echo json_encode((string)($product['name_en'] ?? '')); ?>,value:<?php echo (float)($product['base_price'] ?? 0); ?>,currency:'EGP'});}});</script>
+<?php require __DIR__ . "/../includes/footer.php"; ?>
 </body>
 </html>

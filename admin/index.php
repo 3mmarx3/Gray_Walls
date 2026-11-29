@@ -110,6 +110,13 @@ $stmtItemsSummary = $pdo->query("
 $itemsSummary = $stmtItemsSummary->fetch() ?: [];
 
 $activeProductsCount = (int)$pdo->query("SELECT COUNT(*) FROM products WHERE is_active = 1")->fetchColumn();
+$wishlistStats = ['total_saved' => 0, 'customers_with_wishlist' => 0];
+$topWishlisted = null;
+try {
+    $wishlistStats = $pdo->query("SELECT COUNT(*) AS total_saved, COUNT(DISTINCT user_id) AS customers_with_wishlist FROM wishlists")->fetch(PDO::FETCH_ASSOC) ?: $wishlistStats;
+    $topWishlisted = $pdo->query("SELECT p.name_en, COUNT(w.id) AS saves FROM wishlists w INNER JOIN products p ON p.id = w.product_id GROUP BY w.product_id, p.name_en ORDER BY saves DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC) ?: null;
+} catch (Throwable $e) {
+}
 
 $totalMatchingOrders = (int)($summary['total_orders'] ?? 0);
 $confirmedOrders = (int)($summary['confirmed_orders'] ?? 0);
@@ -355,6 +362,19 @@ tailwind.config = {
                 <p class="font-display text-3xl font-black text-black mb-2"><?= $activeProductsCount ?></p>
                 <p class="text-xs text-gray-400 flex items-center gap-1 font-bold">
                     Currently available in store
+                </p>
+            </div>
+
+            <div class="bg-white p-6 border border-gray-100">
+                <div class="flex items-center justify-between mb-4">
+                    <h3 class="text-[10px] tracking-[1px] text-gray-500 font-bold uppercase">Wishlist Saves</h3>
+                    <span class="w-8 h-8 bg-[#f6f6f6] text-black flex items-center justify-center rounded-sm">
+                        <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>
+                    </span>
+                </div>
+                <p class="font-display text-3xl font-black text-black mb-2"><?= (int)($wishlistStats['total_saved'] ?? 0) ?></p>
+                <p class="text-xs text-gray-400 flex items-center gap-1 font-bold truncate">
+                    <?= (int)($wishlistStats['customers_with_wishlist'] ?? 0) ?> customers<?= $topWishlisted ? ' · Top: ' . e((string)$topWishlisted['name_en']) : '' ?>
                 </p>
             </div>
         </div>

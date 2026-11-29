@@ -18,27 +18,37 @@ if (!isset($page_title)) {
         $page_title = $tracking_titles[$current_page] ?? 'Tracking & Pixels';
     } else {
         $page_titles = [
-            'index.php'             => 'Dashboard',
-            'orders.php'            => 'Orders',
-            'manual_order.php'      => 'Manual Order',
-            'order_details.php'     => 'Order Details',
-            'products.php'          => 'Products',
-            'add_product.php'       => 'Add Product',
-            'edit_product.php'      => 'Edit Product',
-            'categories.php'        => 'Categories',
-            'category_products.php' => 'Category Products',
-            'customers.php'         => 'Customers',
-            'customer_reviews.php'  => 'Customer Reviews',
-            'shipping.php'          => 'Shipping',
-            'coupons.php'           => 'Coupons',
-            'product_offers.php'    => 'Product Offers',
-            'advertisements.php'    => 'Advertisements',
-            'analytics.php'         => 'Analytics',
-            'manage_top_bar.php'    => 'Top Bar',
-            'admins.php'            => 'Admins',
-            'export_orders.php'     => 'Export Orders',
-            'subscribers.php'       => 'Subscribers',
-            'tracking.php'          => 'Tracking & Pixels',
+            'index.php'                  => 'Dashboard',
+            'orders.php'                 => 'Orders',
+            'manual_order.php'           => 'Manual Order',
+            'order_details.php'          => 'Order Details',
+            'products.php'               => 'Products',
+            'add_product.php'            => 'Add Product',
+            'edit_product.php'           => 'Edit Product',
+            'categories.php'             => 'Categories',
+            'category_products.php'      => 'Category Products',
+            'customers.php'              => 'Customers',
+            'customer_reviews.php'       => 'Customer Reviews',
+            'shipping.php'               => 'Shipping',
+            'coupons.php'                => 'Coupons',
+            'product_offers.php'         => 'Product Offers',
+            'advertisements.php'         => 'Advertisements',
+            'analytics.php'              => 'Analytics',
+            'manage_top_bar.php'         => 'Top Bar',
+            'admins.php'                 => 'Admins',
+            'export_orders.php'          => 'Export Orders',
+            'subscribers.php'            => 'Subscribers',
+            'home_sections.php'          => 'Homepage Sections',
+            'announcements.php'          => 'Announcement Bar',
+            'reels.php'                  => 'Reels Management',
+            'projects.php'               => 'Real Walls, Real Spaces',
+            'before_after.php'           => 'Before & After',
+            'customization_requests.php' => 'Customization Requests',
+            'contact_messages.php'       => 'Contact Messages',
+            'media_library.php'          => 'Media Library',
+            'site_settings.php'          => 'Website & SEO Settings',
+            'activity_logs.php'          => 'Activity Logs',
+            'tracking.php'               => 'Tracking & Pixels',
             'tracking_settings.php' => 'Tracking Settings & Pixels',
             'tracking_events.php'   => 'Events Monitor',
             'tracking_test.php'     => 'Test Pixels & Events',
@@ -50,23 +60,16 @@ if (!isset($page_title)) {
     }
 }
 
-$admin_name    = 'Admin';
-$admin_role    = 'Admin';
-$admin_initial = 'A';
+$admin_name    = (string)($_SESSION['gw_user']['full_name'] ?? 'Admin');
+$admin_role    = ucfirst((string)($_SESSION['gw_user']['role'] ?? 'Admin'));
+$admin_initial = mb_strtoupper(mb_substr($admin_name, 0, 1, 'UTF-8'), 'UTF-8');
 
-if (!empty($_SESSION['admin_id'])) {
-    $stmt_admin_info = $pdo->prepare("SELECT full_name, is_super_admin FROM admins WHERE id = ?");
-    $stmt_admin_info->execute([$_SESSION['admin_id']]);
-    $admin_row = $stmt_admin_info->fetch(PDO::FETCH_ASSOC);
-    if ($admin_row) {
-        $admin_name    = $admin_row['full_name'];
-        $admin_role    = $admin_row['is_super_admin'] ? 'Super Admin' : 'Admin';
-        $admin_initial = mb_strtoupper(mb_substr($admin_name, 0, 1, 'UTF-8'), 'UTF-8');
-    }
+$pending_count = 0;
+try {
+    $stmt_pending = $pdo->query("SELECT COUNT(*) FROM orders WHERE status IN ('pending','pending_proof','pending_receipt_review')");
+    $pending_count = (int)$stmt_pending->fetchColumn();
+} catch (Throwable $e) {
 }
-
-$stmt_pending = $pdo->query("SELECT COUNT(*) FROM orders WHERE status = 'pending'");
-$pending_count = (int)$stmt_pending->fetchColumn();
 ?>
 <header class="h-20 bg-white border-b border-gray-100 flex items-center justify-between px-6 md:px-10 shrink-0 z-40">
     <div class="flex items-center gap-4">
@@ -78,7 +81,7 @@ $pending_count = (int)$stmt_pending->fetchColumn();
             </svg>
         </button>
         <div>
-            <p class="text-[10px] tracking-[2px] text-gray-400 font-bold uppercase">GARBALIA</p>
+            <p class="text-[10px] tracking-[2px] text-gray-400 font-bold uppercase">GRAY WALLS</p>
             <h1 class="text-lg font-black text-black leading-tight"><?php echo $page_title; ?></h1>
         </div>
     </div>
@@ -107,3 +110,18 @@ $pending_count = (int)$stmt_pending->fetchColumn();
         </div>
     </div>
 </header>
+<script>
+document.addEventListener('DOMContentLoaded',function(){
+  var b=document.getElementById('mobileMenuBtn'),s=document.getElementById('adminSidebar'),o=document.getElementById('sidebarOverlay'),c=document.getElementById('closeSidebarBtn');
+  if(!b||!s||b.dataset.gwBound)return;
+  b.dataset.gwBound='1';
+  function t(open){
+    s.classList.toggle('hidden',!open);
+    s.classList.toggle('fixed',open);s.classList.toggle('inset-y-0',open);s.classList.toggle('left-0',open);s.classList.toggle('z-50',open);s.classList.toggle('flex',open);
+    if(o)o.classList.toggle('hidden',!open);
+  }
+  b.addEventListener('click',function(){t(s.classList.contains('hidden'))});
+  if(c)c.addEventListener('click',function(){t(false)});
+  if(o)o.addEventListener('click',function(){t(false)});
+});
+</script>

@@ -417,8 +417,10 @@ img{display:block;max-width:100%}
 .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(20px);background:#1E1E1C;color:#FFFFFF;padding:12px 22px;border-radius:99px;font-size:13px;z-index:90;opacity:0;pointer-events:none;transition:all .3s;display:inline-flex;align-items:center;gap:14px}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0);pointer-events:auto}
 </style>
+<?php require_once __DIR__ . "/../includes/tracking/Tracking.php"; GrayWallsTracking::init($pdo); echo GrayWallsTracking::renderHeadScripts("../"); ?>
 </head>
 <body class="bg-white text-charcoal font-sans antialiased">
+<?php echo GrayWallsTracking::renderBodyNoScript(); require __DIR__ . "/../includes/navbar.php"; ?>
 
 <main class="max-w-[1400px] mx-auto px-5 py-10 sm:py-14">
 
@@ -617,7 +619,7 @@ img{display:block;max-width:100%}
     <p class="mt-3 text-sm text-umber" data-ar="اختار من مجموعاتنا أو احسب مقاس جدارك في الاستوديو التفاعلي.">Choose from our collections or calculate your wall size in our studio.</p>
     <div class="mt-8 flex flex-wrap justify-center gap-3">
       <a href="products.php" class="cta-dark !w-auto px-8" data-ar="تصفح المجموعات">Browse Collections</a>
-      <a href="index.php#calculator" class="h-[52px] inline-flex items-center justify-center border border-charcoal text-charcoal text-[12px] tracking-[.16em] uppercase font-medium px-7 rounded-lg hover:bg-charcoal hover:text-white transition-colors" data-ar="حاسبة الجدار">Wall Calculator</a>
+      <a href="../index.php#calculator" class="h-[52px] inline-flex items-center justify-center border border-charcoal text-charcoal text-[12px] tracking-[.16em] uppercase font-medium px-7 rounded-lg hover:bg-charcoal hover:text-white transition-colors" data-ar="حاسبة الجدار">Wall Calculator</a>
     </div>
   </div>
 
@@ -970,5 +972,7 @@ if(saved==='ar')setLang('ar');
 else render();
 })();
 </script>
+<?php require __DIR__ . "/../includes/footer.php"; ?>
+<script>document.addEventListener("DOMContentLoaded",function(){if(typeof window.gwTrack==="function"){window.gwTrack('view_cart',{page_path:location.pathname});document.addEventListener("click",function(e){var b=e.target&&e.target.closest?e.target.closest("[data-remove],[data-del],.remove-item"):null;if(b)window.gwTrack('remove_from_cart',{item_id:b.getAttribute("data-id")||""});});}});</script>
 </body>
 </html>

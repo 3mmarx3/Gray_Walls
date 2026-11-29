@@ -1,8 +1,6 @@
 <?php
 declare(strict_types=1);
-if (session_status() !== PHP_SESSION_ACTIVE) {
-    session_start();
-}
+require_once __DIR__ . '/../includes/session.php';
 
 $dbCandidates = [
     __DIR__ . '/../config/db.php',
@@ -31,7 +29,8 @@ function e(?string $v): string {
 }
 
 if (isset($_GET['logout'])) {
-    unset($_SESSION['gw_user']);
+    unset($_SESSION['gw_user'], $_SESSION['admin_id']);
+    session_regenerate_id(true);
     header('Location: login.php');
     exit;
 }
@@ -43,6 +42,8 @@ if (empty($_SESSION['gw_user']['id'])) {
 
 $userId = (int)$_SESSION['gw_user']['id'];
 $sessionId = session_id();
+require_once __DIR__ . '/../includes/wishlist_service.php';
+$wishlistCount = gwGetWishlistCount($pdo, $userId);
 
 $uStmt = $pdo->prepare('SELECT id, full_name, email, phone, street_address, city, role, created_at, last_login_at FROM users WHERE id = ? LIMIT 1');
 $uStmt->execute([$userId]);
@@ -178,18 +179,18 @@ if ($initials === '') {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>My Profile — Gray Walls</title>
 <meta name="description" content="Manage your Gray Walls client profile, account details, and custom wall orders.">
-<link rel="icon" href="logo/gray-walls-G-charcoal.png">
+<link rel="icon" href="../logo/gray-walls-G-charcoal.png">
 <script src="https://cdn.tailwindcss.com"></script>
 <script>
 tailwind.config={theme:{extend:{colors:{charcoal:'#1E1E1C',umber:'#6A5F4E',taupe:'#8A8479',greige:'#B7B2A6',linen:'#E8E5DF',cream:'#F7F5F0',bronze:'#765338',lightbronze:'#C19A6B',ink:'#2B2A28'},fontFamily:{serif:['TM Serif','Georgia','serif'],sans:['TM Sans','Helvetica Neue','Arial','sans-serif']},letterSpacing:{label:'.2em'}}}}
 </script>
 <style>
-@font-face{font-family:'TM Serif';src:url('fonts/thmanyahserifdisplay-Regular.woff2') format('woff2');font-weight:400;font-display:swap}
-@font-face{font-family:'TM Serif';src:url('fonts/thmanyahserifdisplay-Medium.woff2') format('woff2');font-weight:500;font-display:swap}
-@font-face{font-family:'TM Serif';src:url('fonts/thmanyahserifdisplay-Bold.woff2') format('woff2');font-weight:700;font-display:swap}
-@font-face{font-family:'TM Sans';src:url('fonts/thmanyahsans-Regular.woff2') format('woff2');font-weight:400;font-display:swap}
-@font-face{font-family:'TM Sans';src:url('fonts/thmanyahsans-Medium.woff2') format('woff2');font-weight:500;font-display:swap}
-@font-face{font-family:'TM Sans';src:url('fonts/thmanyahsans-Bold.woff2') format('woff2');font-weight:700;font-display:swap}
+@font-face{font-family:'TM Serif';src:url('../fonts/thmanyahserifdisplay-Regular.woff2') format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:'TM Serif';src:url('../fonts/thmanyahserifdisplay-Medium.woff2') format('woff2');font-weight:500;font-display:swap}
+@font-face{font-family:'TM Serif';src:url('../fonts/thmanyahserifdisplay-Bold.woff2') format('woff2');font-weight:700;font-display:swap}
+@font-face{font-family:'TM Sans';src:url('../fonts/thmanyahsans-Regular.woff2') format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:'TM Sans';src:url('../fonts/thmanyahsans-Medium.woff2') format('woff2');font-weight:500;font-display:swap}
+@font-face{font-family:'TM Sans';src:url('../fonts/thmanyahsans-Bold.woff2') format('woff2');font-weight:700;font-display:swap}
 html,body{overflow-x:clip;max-width:100%;background:#FFFFFF}
 body{line-height:1.7;font-variant-numeric:tabular-nums;color:#1E1E1C}
 [dir="rtl"] body{line-height:1.9}
@@ -227,25 +228,11 @@ select.field-in{appearance:none;background-image:url("data:image/svg+xml,%3Csvg 
 .order-drawer{display:none}
 .order-drawer.open{display:block;animation:pfFade .25s ease}
 </style>
+<?php require_once __DIR__ . "/../includes/tracking/Tracking.php"; GrayWallsTracking::init($pdo); echo GrayWallsTracking::renderHeadScripts("../"); ?>
 </head>
 <body class="bg-white text-charcoal font-sans antialiased min-h-screen flex flex-col">
 
-<header class="border-b border-linen bg-white">
-  <div class="max-w-[1440px] mx-auto px-5 sm:px-8 h-[78px] flex items-center justify-between gap-4">
-    <a href="index.php" class="shrink-0">
-      <img id="logoFull" src="logo/gray-walls-logo-charcoal.svg" alt="Gray Walls" class="h-[44px] w-auto" onerror="this.onerror=null;this.style.display='none';document.getElementById('logoFb').classList.remove('hidden')">
-      <span id="logoFb" class="logo-fb hidden">Gray Walls</span>
-    </a>
-
-    <div class="flex items-center gap-5 text-xs sm:text-sm">
-      <a href="products.php" class="text-umber hover:text-charcoal transition-colors inline-flex items-center gap-1.5">
-        <span class="arrow">←</span>
-        <span data-ar="التصاميم">Murals</span>
-      </a>
-      <a href="cart.php" class="text-umber hover:text-charcoal transition-colors" data-ar="السلة">Cart</a>
-    </div>
-  </div>
-</header>
+<?php echo GrayWallsTracking::renderBodyNoScript(); require __DIR__ . "/../includes/navbar.php"; ?>
 
 <main class="flex-1 max-w-[1440px] w-full mx-auto px-5 sm:px-8 py-10 sm:py-14">
 
@@ -271,6 +258,14 @@ select.field-in{appearance:none;background-image:url("data:image/svg+xml,%3Csvg 
           </span>
           <span class="side-count"><?= count($orders) ?></span>
         </button>
+
+        <a href="../pages/wishlist.php" class="side-link">
+          <span class="inline-flex items-center gap-3">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+            <span data-ar="المفضلة">Wishlist</span>
+          </span>
+          <span class="side-count" id="profileWishCount"><?= (int)$wishlistCount ?></span>
+        </a>
 
         <button type="button" class="side-link" data-panel="account">
           <span class="inline-flex items-center gap-3">
@@ -318,7 +313,7 @@ select.field-in{appearance:none;background-image:url("data:image/svg+xml,%3Csvg 
           <div class="py-20 text-center border-b border-linen px-6">
             <p class="font-serif text-3xl text-charcoal" data-ar="لا توجد طلبات حتى الآن">No orders yet</p>
             <p class="text-sm text-umber mt-2" data-ar="تصفح تصاميم ورق الحائط لبدء طلبك الأول.">Explore our murals to place your first custom order.</p>
-            <a href="products.php" class="cta-dark mt-7 inline-flex" data-ar="تصفح التصاميم">Browse Murals</a>
+            <a href="../pages/products.php" class="cta-dark mt-7 inline-flex" data-ar="تصفح التصاميم">Browse Murals</a>
           </div>
         <?php else: ?>
           <div class="divide-y divide-linen border-b border-linen">
@@ -597,5 +592,6 @@ var saved=null;try{saved=localStorage.getItem('gw-lang')}catch(e){}
 if(saved==='ar')setLang('ar');
 })();
 </script>
+<?php require __DIR__ . "/../includes/footer.php"; ?>
 </body>
 </html>

@@ -12,9 +12,9 @@ $adminRoot = $inSubdir ? '../' : '';
 $adminPagesPath = $adminRoot . 'pages/';
 $adminTrackingPath = $adminRoot . 'tracking/';
 $adminDashboardPath = $adminRoot . 'index.php';
-$adminLogoutPath = $inSubdir ? '../../profile.php?logout=1' : '../profile.php?logout=1';
+$adminLogoutPath = $adminRoot . 'auth/logout.php';
 $storeHomePath = $inSubdir ? '../../index.php' : '../index.php';
-$adminPaymentsPath = $inSubdir ? '../../admin_payments.php' : '../admin_payments.php';
+$adminPaymentsPath = $adminPagesPath . 'admin_payments.php';
 $brandLogoSrc = $inSubdir ? '../../logo/gray-walls-G-charcoal.png' : '../logo/gray-walls-G-charcoal.png';
 
 $role = strtolower((string)($_SESSION['gw_user']['role'] ?? ''));
@@ -81,6 +81,49 @@ $has_settings         = ($show_top_bar || $show_admins);
             Dashboard
         </a>
         <?php endif; ?>
+
+        <hr class="my-3 border-white/10">
+        <div class="mb-2 px-4 text-[10px] font-black text-gray-500 uppercase tracking-widest">Website Content</div>
+
+        <a href="<?= htmlspecialchars($adminPagesPath . 'home_sections.php', ENT_QUOTES, 'UTF-8') ?>" class="flex items-center gap-3 px-4 py-3 text-sm font-bold transition-colors <?= $current_page === 'home_sections.php' ? 'bg-white/10 text-white' : 'text-gray-400 hover:text-white hover:bg-white/5'; ?>">
+            <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="6"></rect><rect x="3" y="13" width="8" height="8"></rect><rect x="14" y="13" width="7" height="8"></rect></svg>
+            Homepage Sections
+        </a>
+
+        <a href="<?= htmlspecialchars($adminPagesPath . 'announcements.php', ENT_QUOTES, 'UTF-8') ?>" class="flex items-center gap-3 px-4 py-3 text-sm font-bold transition-colors <?= $current_page === 'announcements.php' ? 'bg-white/10 text-white' : 'text-gray-400 hover:text-white hover:bg-white/5'; ?>">
+            <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+            Announcement Bar
+        </a>
+
+        <a href="<?= htmlspecialchars($adminPagesPath . 'reels.php', ENT_QUOTES, 'UTF-8') ?>" class="flex items-center gap-3 px-4 py-3 text-sm font-bold transition-colors <?= $current_page === 'reels.php' ? 'bg-white/10 text-white' : 'text-gray-400 hover:text-white hover:bg-white/5'; ?>">
+            <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18"></rect><polygon points="10 8 16 12 10 16 10 8"></polygon></svg>
+            Reels
+        </a>
+
+        <a href="<?= htmlspecialchars($adminPagesPath . 'projects.php', ENT_QUOTES, 'UTF-8') ?>" class="flex items-center gap-3 px-4 py-3 text-sm font-bold transition-colors <?= $current_page === 'projects.php' ? 'bg-white/10 text-white' : 'text-gray-400 hover:text-white hover:bg-white/5'; ?>">
+            <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
+            Real Walls, Real Spaces
+        </a>
+
+        <a href="<?= htmlspecialchars($adminPagesPath . 'before_after.php', ENT_QUOTES, 'UTF-8') ?>" class="flex items-center gap-3 px-4 py-3 text-sm font-bold transition-colors <?= $current_page === 'before_after.php' ? 'bg-white/10 text-white' : 'text-gray-400 hover:text-white hover:bg-white/5'; ?>">
+            <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"></rect><line x1="12" y1="3" x2="12" y2="21"></line></svg>
+            Before &amp; After
+        </a>
+
+        <a href="<?= htmlspecialchars($adminPagesPath . 'media_library.php', ENT_QUOTES, 'UTF-8') ?>" class="flex items-center gap-3 px-4 py-3 text-sm font-bold transition-colors <?= $current_page === 'media_library.php' ? 'bg-white/10 text-white' : 'text-gray-400 hover:text-white hover:bg-white/5'; ?>">
+            <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
+            Media Library
+        </a>
+
+        <a href="<?= htmlspecialchars($adminPagesPath . 'customization_requests.php', ENT_QUOTES, 'UTF-8') ?>" class="flex items-center gap-3 px-4 py-3 text-sm font-bold transition-colors <?= $current_page === 'customization_requests.php' ? 'bg-white/10 text-white' : 'text-gray-400 hover:text-white hover:bg-white/5'; ?>">
+            <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
+            Customization Requests
+        </a>
+
+        <a href="<?= htmlspecialchars($adminPagesPath . 'contact_messages.php', ENT_QUOTES, 'UTF-8') ?>" class="flex items-center gap-3 px-4 py-3 text-sm font-bold transition-colors <?= $current_page === 'contact_messages.php' ? 'bg-white/10 text-white' : 'text-gray-400 hover:text-white hover:bg-white/5'; ?>">
+            <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
+            Contact Messages
+        </a>
 
         <?php if ($has_basic_section): ?>
         <hr class="my-3 border-white/10">
@@ -278,6 +321,14 @@ $has_settings         = ($show_top_bar || $show_admins);
         <div class="mb-2 px-4 text-[10px] font-black text-gray-500 uppercase tracking-widest">Content & Settings</div>
 
         <?php if ($show_admins): ?>
+        <a href="<?= htmlspecialchars($adminPagesPath . 'site_settings.php', ENT_QUOTES, 'UTF-8') ?>" class="flex items-center gap-3 px-4 py-3 text-sm font-bold transition-colors <?= $current_page === 'site_settings.php' ? 'bg-white/10 text-white' : 'text-gray-400 hover:text-white hover:bg-white/5'; ?>">
+            <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+            Website &amp; SEO Settings
+        </a>
+        <a href="<?= htmlspecialchars($adminPagesPath . 'activity_logs.php', ENT_QUOTES, 'UTF-8') ?>" class="flex items-center gap-3 px-4 py-3 text-sm font-bold transition-colors <?= $current_page === 'activity_logs.php' ? 'bg-white/10 text-white' : 'text-gray-400 hover:text-white hover:bg-white/5'; ?>">
+            <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+            Activity Logs
+        </a>
         <a href="<?= htmlspecialchars($adminPagesPath . 'admins.php', ENT_QUOTES, 'UTF-8') ?>" class="flex items-center gap-3 px-4 py-3 text-sm font-bold transition-colors <?= $current_page === 'admins.php' ? 'bg-white/10 text-white' : 'text-gray-400 hover:text-white hover:bg-white/5'; ?>">
             <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>

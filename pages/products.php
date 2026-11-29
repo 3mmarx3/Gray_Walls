@@ -278,14 +278,16 @@ img{display:block;max-width:100%}
 [dir="rtl"] .gw-toast.show{transform:translate(50%,0)}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
 </style>
+<?php require_once __DIR__ . "/../includes/tracking/Tracking.php"; require_once __DIR__ . "/../includes/components/product-card.php"; GrayWallsTracking::init($pdo); echo GrayWallsTracking::renderHeadScripts("../"); gwRenderProductCardJsHelper(); ?>
 </head>
 <body class="bg-white text-charcoal font-sans antialiased">
+<?php echo GrayWallsTracking::renderBodyNoScript(); require __DIR__ . "/../includes/navbar.php"; ?>
 
 <main id="productsPage" class="bg-white text-charcoal font-sans">
 
   <section class="max-w-[1520px] mx-auto px-5 pt-10 pb-8">
     <nav class="text-xs text-taupe mb-5 flex items-center gap-2" aria-label="Breadcrumb">
-      <a href="index.php" class="hover:text-charcoal transition-colors" data-ar="الرئيسية">Home</a>
+      <a href="../index.php" class="hover:text-charcoal transition-colors" data-ar="الرئيسية">Home</a>
       <span>/</span>
       <span class="text-charcoal font-medium" data-ar="جميع المنتجات">All Wallpapers</span>
     </nav>
@@ -740,7 +742,7 @@ img{display:block;max-width:100%}
         '</div>'+
         '<div class="shrink-0 flex flex-wrap gap-3">'+
           '<a href="product.php" class="gw-track bg-white text-charcoal text-xs uppercase tracking-[.15em] font-medium px-7 py-3.5 rounded-sm hover:bg-lightbronze transition-colors">'+(ar?'اطلب بوكس العينات':'Order Swatch Kit')+'</a>'+
-          '<a href="index.php#calculator" class="gw-track border border-white/60 text-white text-xs uppercase tracking-[.15em] font-medium px-6 py-3.5 rounded-sm hover:bg-white hover:text-charcoal transition-colors">'+(ar?'احسب تكلفة جدارك':'Wall Calculator')+'</a>'+
+          '<a href="../index.php#calculator" class="gw-track border border-white/60 text-white text-xs uppercase tracking-[.15em] font-medium px-6 py-3.5 rounded-sm hover:bg-white hover:text-charcoal transition-colors">'+(ar?'احسب تكلفة جدارك':'Wall Calculator')+'</a>'+
         '</div>'+
       '</div>'+
     '</div>';
@@ -775,32 +777,7 @@ img{display:block;max-width:100%}
       if(idx===adIndex&&shown.length>=adIndex){
         html+=inlineAdHTML();
       }
-      var name=ar?p.nameAr:p.nameEn;
-      var cat=ar?p.catAr:p.catEn;
-      var sw=p.swatches.map(function(c){return '<i style="background:'+c+'"></i>'}).join('');
-      var priceHtml=p.oldPrice
-        ?'<b class="font-medium text-[#B3261E]">'+p.price+' '+unit+'</b> <s class="text-taupe text-xs ms-1">('+p.oldPrice+')</s>'
-        :'<b class="font-medium text-charcoal">'+p.price+' '+unit+'</b>';
-
-      html+='<article class="gw-grid-card gw-zoom" style="animation-delay:'+Math.min(idx*40,280)+'ms">'+
-        '<div class="relative aspect-[4/5] overflow-hidden bg-cream">'+
-          '<a href="'+p.url+'" class="block w-full h-full">'+
-            '<img class="gw-ph" loading="lazy" src="'+p.img+'" alt="'+name+'" onerror="this.onerror=null;this.src=\'assets/wall-art-hires.jpg\'">'+
-            '<img class="gw-ph gw-alt" loading="lazy" src="'+p.alt+'" alt="" onerror="this.onerror=null;this.src=\'assets/wall-art-hires.jpg\'">'+
-          '</a>'+
-          (p.discount?'<span class="gw-badge">'+p.discount+'%</span>':'')+
-          (p.isNew?'<span class="gw-new">'+(ar?'جديد':'New')+'</span>':'')+
-          '<div class="gw-actions">'+
-            '<button type="button" class="gw-act-btn" data-qv="'+p.id+'" aria-label="Quick preview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>'+
-            '<button type="button" class="gw-act-btn" data-add-id="'+p.id+'" aria-label="Add to bag"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 016 0v2"/></svg></button>'+
-          '</div>'+
-        '</div>'+
-        '<a href="'+p.url+'" class="block pt-3.5">'+
-          '<span class="gw-track text-[10.5px] uppercase tracking-[.16em] text-bronze">'+cat+'</span>'+
-          '<div class="mt-0.5"><span class="font-serif text-xl text-charcoal">'+name+'</span><span class="gw-sw">'+sw+'</span></div>'+
-          '<div class="mt-1 text-sm">'+priceHtml+'</div>'+
-        '</a>'+
-      '</article>';
+      html+=window.gwRenderProductCard(p,{ar:ar,delayMs:Math.min(idx*40,280),quickView:true});
     });
 
     grid.innerHTML=html;
@@ -990,5 +967,8 @@ img{display:block;max-width:100%}
   render();
 })();
 </script>
+<script>document.addEventListener("DOMContentLoaded",function(){if(typeof window.gwTrack==="function"){window.gwTrack('view_item_list',{page_path:location.pathname});}});</script>
+<?php require __DIR__ . "/../includes/footer.php"; ?>
+<script>document.addEventListener("click",function(e){var a=e.target&&e.target.closest?e.target.closest("a[href*=\"product.php\"]"):null;if(a&&typeof window.gwTrack==="function"){window.gwTrack('select_item',{item_url:a.getAttribute("href")});}});</script>
 </body>
 </html>

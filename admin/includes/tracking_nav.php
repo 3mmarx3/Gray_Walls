@@ -1,6 +1,6 @@
 <?php
 /**
- * GARBALIA Admin — Unified Tracking & Pixels Sub-Navigation
+ * GRAY WALLS Admin — Unified Tracking & Pixels Sub-Navigation
  * Shared component providing seamless tab switching across all 7 tracking modules.
  */
 

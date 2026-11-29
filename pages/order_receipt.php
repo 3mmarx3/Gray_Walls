@@ -124,8 +124,10 @@ img{display:block;max-width:100%}
   body{background:#FFFFFF!important}
 }
 </style>
+<?php require_once __DIR__ . "/../includes/tracking/Tracking.php"; GrayWallsTracking::init($pdo); echo GrayWallsTracking::renderHeadScripts("../"); ?>
 </head>
 <body class="bg-white text-charcoal font-sans antialiased">
+<?php echo GrayWallsTracking::renderBodyNoScript(); require __DIR__ . "/../includes/navbar.php"; ?>
 
 <main class="max-w-[1440px] mx-auto px-5 sm:px-8 py-10 sm:py-14">
 
@@ -356,5 +358,7 @@ var saved=null;try{saved=localStorage.getItem('gw-lang')}catch(e){}
 if(saved==='ar')setLang('ar');
 })();
 </script>
+<script>document.addEventListener("DOMContentLoaded",function(){if(typeof window.gwTrack==="function" && <?php echo (!empty($order) && !GrayWallsTracking::isPurchaseAlreadyTracked((int)($order['id'] ?? 0), (string)($order['order_number'] ?? ''))) ? "true" : "false"; ?>){window.gwTrack('purchase',{transaction_id:<?php echo json_encode((string)($order['order_number'] ?? '')); ?>,order_id:<?php echo (int)($order['id'] ?? 0); ?>,value:<?php echo (float)($order['grand_total'] ?? 0); ?>,currency:'EGP'});}});</script>
+<?php require __DIR__ . "/../includes/footer.php"; ?>
 </body>
 </html>

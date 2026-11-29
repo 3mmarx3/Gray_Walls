@@ -169,22 +169,12 @@ img{display:block;max-width:100%}
 .cat-arrow{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:50%;border:1px solid #E8E5DF;color:#1E1E1C;transition:background .2s,color .2s,border-color .2s}
 .cat-card:hover .cat-arrow{background:#1E1E1C;color:#FFFFFF;border-color:#1E1E1C}
 </style>
+<?php require_once __DIR__ . "/../includes/tracking/Tracking.php"; GrayWallsTracking::init($pdo); echo GrayWallsTracking::renderHeadScripts("../"); ?>
 </head>
 <body class="bg-white text-charcoal font-sans antialiased min-h-screen flex flex-col">
+<?php echo GrayWallsTracking::renderBodyNoScript(); require __DIR__ . "/../includes/navbar.php"; ?>
 
-<header class="border-b border-linen bg-white">
-  <div class="max-w-[1480px] mx-auto px-5 sm:px-8 h-[78px] flex items-center justify-between gap-4">
-    <a href="index.php" class="shrink-0">
-      <img id="logoFull" src="logo/gray-walls-logo-charcoal.svg" alt="Gray Walls" class="h-[44px] w-auto" onerror="this.onerror=null;this.style.display='none';document.getElementById('logoFb').classList.remove('hidden')">
-      <span id="logoFb" class="logo-fb hidden">Gray Walls</span>
-    </a>
 
-    <div class="flex items-center gap-5 text-xs sm:text-sm">
-      <a href="search.php" class="text-umber hover:text-charcoal transition-colors" data-ar="البحث في الكتالوج">Search Catalog</a>
-      <a href="cart.php" class="text-umber hover:text-charcoal transition-colors" data-ar="السلة">Cart</a>
-    </div>
-  </div>
-</header>
 
 <main id="categoriesPage" class="flex-1 max-w-[1480px] w-full mx-auto px-5 sm:px-8 py-10 sm:py-14 space-y-12">
 
@@ -310,5 +300,6 @@ if('MutationObserver' in window){
 applyLang();
 })();
 </script>
+<?php require __DIR__ . "/../includes/footer.php"; ?>
 </body>
 </html>

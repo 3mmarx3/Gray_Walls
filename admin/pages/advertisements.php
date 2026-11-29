@@ -55,6 +55,7 @@ $pdo->exec("
         id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
         ad_type VARCHAR(40) NOT NULL DEFAULT 'main_banner',
         media_type VARCHAR(20) NOT NULL DEFAULT 'image',
+        target_page VARCHAR(50) NOT NULL DEFAULT 'home',
         title_en VARCHAR(255) DEFAULT NULL,
         title_ar VARCHAR(255) DEFAULT NULL,
         sub_title_en TEXT DEFAULT NULL,
@@ -72,7 +73,8 @@ $pdo->exec("
         display_order INT NOT NULL DEFAULT 0,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         KEY idx_ad_type (ad_type),
-        KEY idx_cat (category_id)
+        KEY idx_cat (category_id),
+        KEY idx_target_page (target_page)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
 ");
 
@@ -80,6 +82,7 @@ $adCols = $pdo->query("SHOW COLUMNS FROM advertisements")->fetchAll(PDO::FETCH_C
 $neededAdCols = [
     'ad_type'          => "VARCHAR(40) NOT NULL DEFAULT 'main_banner'",
     'media_type'       => "VARCHAR(20) NOT NULL DEFAULT 'image'",
+    'target_page'      => "VARCHAR(50) NOT NULL DEFAULT 'home'",
     'title_en'         => "VARCHAR(255) DEFAULT NULL",
     'title_ar'         => "VARCHAR(255) DEFAULT NULL",
     'sub_title_en'     => "TEXT DEFAULT NULL",
@@ -101,6 +104,45 @@ foreach ($neededAdCols as $cName => $cDef) {
         $pdo->exec("ALTER TABLE advertisements ADD COLUMN {$cName} {$cDef}");
     }
 }
+
+$catCols = $pdo->query("SHOW COLUMNS FROM categories")->fetchAll(PDO::FETCH_COLUMN);
+$catParts = [];
+if (in_array('name_en', $catCols, true)) $catParts[] = "NULLIF(c.name_en, '')";
+if (in_array('name_ar', $catCols, true)) $catParts[] = "NULLIF(c.name_ar, '')";
+if (in_array('name', $catCols, true))    $catParts[] = "NULLIF(c.name, '')";
+if (in_array('slug', $catCols, true))    $catParts[] = "NULLIF(c.slug, '')";
+$catParts[] = "'Category'";
+$catExpr = 'COALESCE(' . implode(', ', $catParts) . ')';
+$catSlugExpr = in_array('slug', $catCols, true) ? 'c.slug' : "''";
+
+$categoriesList = $pdo->query("SELECT id, {$catSlugExpr} AS cat_slug, {$catExpr} AS cat_label FROM categories c ORDER BY c.id ASC")->fetchAll();
+$catSlugById = [];
+foreach ($categoriesList as $cRow) {
+    $catSlugById[(int)$cRow['id']] = (string)($cRow['cat_slug'] ?? '');
+}
+
+$prodCols = $pdo->query("SHOW COLUMNS FROM products")->fetchAll(PDO::FETCH_COLUMN);
+$prodParts = [];
+if (in_array('name_en', $prodCols, true)) $prodParts[] = "NULLIF(p.name_en, '')";
+if (in_array('name_ar', $prodCols, true)) $prodParts[] = "NULLIF(p.name_ar, '')";
+if (in_array('name', $prodCols, true))    $prodParts[] = "NULLIF(p.name, '')";
+if (in_array('slug', $prodCols, true))    $prodParts[] = "NULLIF(p.slug, '')";
+$prodParts[] = "'Mural'";
+$prodExpr = 'COALESCE(' . implode(', ', $prodParts) . ')';
+
+$prodPriceExpr = in_array('base_price', $prodCols, true)
+    ? "COALESCE(p.base_price, 0)"
+    : "COALESCE(p.sale_price, p.regular_price, 0)";
+$prodImgExpr = in_array('detail_img', $prodCols, true)
+    ? "p.detail_img"
+    : "''";
+
+$productsList = $pdo->query("
+    SELECT p.id, {$prodExpr} AS prod_label, {$prodPriceExpr} AS prod_price, {$prodImgExpr} AS prod_img
+    FROM products p
+    ORDER BY p.id DESC
+    LIMIT 300
+")->fetchAll();
 
 function gwFixMedia(?string $path, bool $fallback = true): string {
     $p = trim((string)$path);
@@ -159,9 +201,11 @@ function gwUploadBannerMedia(array $file, string $targetDir, string $prefix, boo
     return ['ok' => false, 'path' => null, 'error' => 'Failed to move file'];
 }
 
-function gwAdTypeFromPos(string $pos): string {
-    if ($pos === 'middle') return 'category_banner';
+function gwAdTypeFromPos(string $pos, ?int $catId, string $targetPage): string {
     if ($pos === 'lookbook') return 'new_arrival_banner';
+    if ($pos === 'middle' || ($catId !== null && $catId > 0) || $targetPage === 'categories') {
+        return 'category_banner';
+    }
     return 'main_banner';
 }
 
@@ -171,12 +215,23 @@ function gwPosFromAdType(string $type): string {
     return 'hero';
 }
 
-function gwCleanLink(?string $v): ?string {
+function gwCleanLink(?string $v, string $targetPage, ?int $catId, array $catSlugById): ?string {
     $s = trim((string)$v);
-    if ($s === '' || $s === '#' || preg_match('/^(javascript|data|vbscript):/i', $s)) {
-        return null;
+    if ($s !== '' && $s !== '#' && !preg_match('/^(javascript|data|vbscript):/i', $s)) {
+        return $s;
     }
-    return $s;
+    if ($targetPage === 'categories') {
+        $slug = ($catId && isset($catSlugById[$catId]) && $catSlugById[$catId] !== '') ? $catSlugById[$catId] : '';
+        return $slug !== '' ? ('search.php?category=' . rawurlencode($slug)) : 'categories.php';
+    }
+    if ($targetPage === 'product') {
+        return 'product.php';
+    }
+    if ($targetPage === 'search') {
+        $slug = ($catId && isset($catSlugById[$catId]) && $catSlugById[$catId] !== '') ? $catSlugById[$catId] : '';
+        return $slug !== '' ? ('search.php?category=' . rawurlencode($slug)) : 'search.php';
+    }
+    return 'index.php';
 }
 
 function gwAdsRedirect(string $pos): never {
@@ -184,6 +239,8 @@ function gwAdsRedirect(string $pos): never {
     header('Location: advertisements.php?tab=' . rawurlencode($p) . '#' . $p);
     exit;
 }
+
+$allowedPages = ['home', 'categories', 'product', 'search'];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $postedToken = (string)($_POST['csrf_token'] ?? '');
@@ -198,6 +255,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $isLookbook = ($pos === 'lookbook');
         $mediaType = (!$isLookbook && (string)($_POST['media_type'] ?? 'image') === 'video') ? 'video' : 'image';
 
+        $targetPage = (string)($_POST['target_page'] ?? ($pos === 'middle' ? 'categories' : 'home'));
+        if (!in_array($targetPage, $allowedPages, true)) {
+            $targetPage = 'home';
+        }
+
         $titleEn = $isLookbook ? null : (trim((string)($_POST['title_en'] ?? '')) ?: null);
         $titleAr = $isLookbook ? null : (trim((string)($_POST['title_ar'] ?? '')) ?: $titleEn);
         if ($titleEn === null && $titleAr !== null) $titleEn = $titleAr;
@@ -210,8 +272,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $btnAr = $isLookbook ? null : (trim((string)($_POST['btn_text_ar'] ?? '')) ?: $btnEn);
         if ($btnEn === null && $btnAr !== null) $btnEn = $btnAr;
 
-        $linkUrl = $isLookbook ? null : gwCleanLink((string)($_POST['link_url'] ?? ''));
-        $catId = ($pos === 'middle' && !empty($_POST['category_id'])) ? (int)$_POST['category_id'] : null;
+        $catId = (!$isLookbook && !empty($_POST['category_id'])) ? (int)$_POST['category_id'] : null;
+        $linkUrl = $isLookbook ? null : gwCleanLink((string)($_POST['link_url'] ?? ''), $targetPage, $catId, $catSlugById);
         $prodId = ($isLookbook && !empty($_POST['product_id'])) ? (int)$_POST['product_id'] : null;
         $isActive = !empty($_POST['is_active']) ? 1 : 0;
 
@@ -259,16 +321,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
 
+        $adTypeFinal = gwAdTypeFromPos($pos, $catId, $targetPage);
+
         $stmt = $pdo->prepare("
             INSERT INTO advertisements (
-                ad_type, media_type, title_en, title_ar, sub_title_en, sub_title_ar,
+                ad_type, media_type, target_page, title_en, title_ar, sub_title_en, sub_title_ar,
                 btn_text_en, btn_text_ar, image_url, mobile_image_url, video_url, poster_url,
                 redirect_url, category_id, product_id, is_active, display_order
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
         ");
         $stmt->execute([
-            gwAdTypeFromPos($pos),
+            $adTypeFinal,
             $mediaType,
+            $targetPage,
             $titleEn,
             $titleAr,
             $subEn,
@@ -286,7 +351,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         ]);
 
         $_SESSION['gw_ads_success'] = 'Advertisement created successfully.';
-        gwAdsRedirect($pos);
+        gwAdsRedirect(gwPosFromAdType($adTypeFinal));
     }
 
     if (isset($_POST['update_banner'])) {
@@ -303,6 +368,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $isLookbook = ($pos === 'lookbook');
         $mediaType = (!$isLookbook && (string)($_POST['media_type'] ?? 'image') === 'video') ? 'video' : 'image';
 
+        $targetPage = (string)($_POST['target_page'] ?? (string)($currAd['target_page'] ?? 'home'));
+        if (!in_array($targetPage, $allowedPages, true)) {
+            $targetPage = 'home';
+        }
+
         $titleEn = $isLookbook ? ($currAd['title_en'] ?? null) : (trim((string)($_POST['title_en'] ?? '')) ?: null);
         $titleAr = $isLookbook ? ($currAd['title_ar'] ?? null) : (trim((string)($_POST['title_ar'] ?? '')) ?: $titleEn);
         if ($titleEn === null && $titleAr !== null) $titleEn = $titleAr;
@@ -315,8 +385,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $btnAr = $isLookbook ? ($currAd['btn_text_ar'] ?? null) : (trim((string)($_POST['btn_text_ar'] ?? '')) ?: $btnEn);
         if ($btnEn === null && $btnAr !== null) $btnEn = $btnAr;
 
-        $linkUrl = $isLookbook ? ($currAd['redirect_url'] ?? null) : gwCleanLink((string)($_POST['link_url'] ?? ''));
-        $catId = ($pos === 'middle' && !empty($_POST['category_id'])) ? (int)$_POST['category_id'] : null;
+        $catId = (!$isLookbook && !empty($_POST['category_id'])) ? (int)$_POST['category_id'] : null;
+        $linkUrl = $isLookbook ? ($currAd['redirect_url'] ?? null) : gwCleanLink((string)($_POST['link_url'] ?? ''), $targetPage, $catId, $catSlugById);
         $prodId = $isLookbook
             ? (!empty($_POST['product_id']) ? (int)$_POST['product_id'] : null)
             : (!empty($currAd['product_id']) ? (int)$currAd['product_id'] : null);
@@ -354,15 +424,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
 
+        $adTypeFinal = gwAdTypeFromPos($pos, $catId, $targetPage);
+
         $upd = $pdo->prepare("
             UPDATE advertisements
-            SET media_type = ?, title_en = ?, title_ar = ?, sub_title_en = ?, sub_title_ar = ?,
-                btn_text_en = ?, btn_text_ar = ?, image_url = ?, mobile_image_url = ?, video_url = ?,
-                poster_url = ?, redirect_url = ?, category_id = ?, product_id = ?, is_active = ?
+            SET ad_type = ?, media_type = ?, target_page = ?, title_en = ?, title_ar = ?,
+                sub_title_en = ?, sub_title_ar = ?, btn_text_en = ?, btn_text_ar = ?,
+                image_url = ?, mobile_image_url = ?, video_url = ?, poster_url = ?,
+                redirect_url = ?, category_id = ?, product_id = ?, is_active = ?
             WHERE id = ?
         ");
         $upd->execute([
+            $adTypeFinal,
             $mediaType,
+            $targetPage,
             $titleEn,
             $titleAr,
             $subEn,
@@ -381,7 +456,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         ]);
 
         $_SESSION['gw_ads_success'] = 'Advertisement updated successfully.';
-        gwAdsRedirect($pos);
+        gwAdsRedirect(gwPosFromAdType($adTypeFinal));
     }
 
     if (isset($_POST['toggle_active'])) {
@@ -416,40 +491,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         gwAdsRedirect($pos);
     }
 }
-
-$catCols = $pdo->query("SHOW COLUMNS FROM categories")->fetchAll(PDO::FETCH_COLUMN);
-$catParts = [];
-if (in_array('name_en', $catCols, true)) $catParts[] = "NULLIF(c.name_en, '')";
-if (in_array('name_ar', $catCols, true)) $catParts[] = "NULLIF(c.name_ar, '')";
-if (in_array('name', $catCols, true))    $catParts[] = "NULLIF(c.name, '')";
-if (in_array('slug', $catCols, true))    $catParts[] = "NULLIF(c.slug, '')";
-$catParts[] = "'Category'";
-$catExpr = 'COALESCE(' . implode(', ', $catParts) . ')';
-
-$categoriesList = $pdo->query("SELECT id, {$catExpr} AS cat_label FROM categories c ORDER BY c.id ASC")->fetchAll();
-
-$prodCols = $pdo->query("SHOW COLUMNS FROM products")->fetchAll(PDO::FETCH_COLUMN);
-$prodParts = [];
-if (in_array('name_en', $prodCols, true)) $prodParts[] = "NULLIF(p.name_en, '')";
-if (in_array('name_ar', $prodCols, true)) $prodParts[] = "NULLIF(p.name_ar, '')";
-if (in_array('name', $prodCols, true))    $prodParts[] = "NULLIF(p.name, '')";
-if (in_array('slug', $prodCols, true))    $prodParts[] = "NULLIF(p.slug, '')";
-$prodParts[] = "'Mural'";
-$prodExpr = 'COALESCE(' . implode(', ', $prodParts) . ')';
-
-$prodPriceExpr = in_array('base_price', $prodCols, true)
-    ? "COALESCE(p.base_price, 0)"
-    : "COALESCE(p.sale_price, p.regular_price, 0)";
-$prodImgExpr = in_array('detail_img', $prodCols, true)
-    ? "p.detail_img"
-    : "''";
-
-$productsList = $pdo->query("
-    SELECT p.id, {$prodExpr} AS prod_label, {$prodPriceExpr} AS prod_price, {$prodImgExpr} AS prod_img
-    FROM products p
-    ORDER BY p.id DESC
-    LIMIT 300
-")->fetchAll();
 
 $rawAds = $pdo->query("
     SELECT a.*, {$catExpr} AS category_name, {$prodExpr} AS product_name
@@ -486,12 +527,19 @@ $flashError   = (string)($_SESSION['gw_ads_error'] ?? '');
 unset($_SESSION['gw_ads_success'], $_SESSION['gw_ads_error']);
 
 $sectionMeta = [
-    'hero'     => ['Hero Banners', 'Main homepage top banners & sliders (image or video, title, CTA, link).', 'bi-layout-text-window', 'Add Hero Banner'],
-    'middle'   => ['Category Banners', 'Promotional banners for categories and mid-page sections.', 'bi-layout-split', 'Add Category Banner'],
+    'hero'     => ['Hero Banners', 'Main homepage top banners & sliders (choose target page, category, image or video).', 'bi-layout-text-window', 'Add Hero Banner'],
+    'middle'   => ['Category Banners', 'Banners linked to a specific category or page (Home, Categories, Search).', 'bi-layout-split', 'Add Category Banner'],
     'lookbook' => ['Lookbook Banners', 'Featured lookbook banners linked to a specific mural or product.', 'bi-stars', 'Add Lookbook Banner'],
 ];
 
-function gwRenderAdsTable(array $rows, string $pos, string $csrfToken): void {
+$pageLabels = [
+    'home'       => 'Home Page',
+    'categories' => 'Categories Page',
+    'product'    => 'Product / Mural Page',
+    'search'     => 'Search / Filter Page',
+];
+
+function gwRenderAdsTable(array $rows, string $pos, string $csrfToken, array $pageLabels): void {
     $isLookbook = ($pos === 'lookbook');
     ?>
     <div class="overflow-x-auto custom-scrollbar">
@@ -503,7 +551,7 @@ function gwRenderAdsTable(array $rows, string $pos, string $csrfToken): void {
                         <th class="py-4 px-6 font-bold">Linked Product</th>
                     <?php else: ?>
                         <th class="py-4 px-6 font-bold">Content</th>
-                        <th class="py-4 px-6 font-bold">Link / Category</th>
+                        <th class="py-4 px-6 font-bold">Page & Category</th>
                     <?php endif; ?>
                     <th class="py-4 px-6 font-bold text-center">Status</th>
                     <th class="py-4 px-6 font-bold text-center">Actions</th>
@@ -520,10 +568,13 @@ function gwRenderAdsTable(array $rows, string $pos, string $csrfToken): void {
             <?php else: foreach ($rows as $row): ?>
                 <?php
                     $adId = (int)$row['id'];
+                    $tpKey = (string)($row['target_page'] ?? 'home');
+                    $tpLabel = $pageLabels[$tpKey] ?? ucfirst($tpKey);
                     $jsPayload = json_encode([
                         'id'               => $adId,
                         'position'         => $row['position'],
                         'media_type'       => $row['media_type'],
+                        'target_page'      => $tpKey,
                         'title_en'         => (string)($row['title_en'] ?? ''),
                         'title_ar'         => (string)($row['title_ar'] ?? ''),
                         'sub_title_en'     => (string)($row['sub_title_en'] ?? ''),
@@ -598,13 +649,14 @@ function gwRenderAdsTable(array $rows, string $pos, string $csrfToken): void {
                             <?php endif; ?>
                         </td>
                         <td class="py-4 px-6 text-gray-600 font-semibold text-xs">
-                            <?php if ($pos === 'middle' && !empty($row['category_name'])): ?>
-                                <div class="font-bold text-black mb-1">Category: <?= e((string)$row['category_name']) ?></div>
+                            <div class="font-black text-black">Page: <?= e($tpLabel) ?></div>
+                            <?php if (!empty($row['category_name'])): ?>
+                                <div class="text-xs font-bold text-amber-800 mt-0.5">Category: <?= e((string)$row['category_name']) ?></div>
+                            <?php else: ?>
+                                <div class="text-[11px] text-gray-400 mt-0.5">All Categories</div>
                             <?php endif; ?>
                             <?php if (!empty($row['redirect_url'])): ?>
-                                <div class="text-blue-700 break-all max-w-[240px]"><?= e((string)$row['redirect_url']) ?></div>
-                            <?php elseif (empty($row['category_name'])): ?>
-                                <span class="text-gray-400 italic">No link</span>
+                                <div class="text-blue-700 break-all max-w-[240px] mt-0.5"><?= e((string)$row['redirect_url']) ?></div>
                             <?php endif; ?>
                         </td>
                     <?php endif; ?>
@@ -729,7 +781,7 @@ function gwRenderAdsTable(array $rows, string $pos, string $csrfToken): void {
         <div class="mb-8 flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div>
                 <h2 class="font-display text-4xl font-black text-black mb-1">Advertisements</h2>
-                <p class="text-sm text-gray-500 font-bold">Manage Gray Walls hero banners, category banners, and lookbook promotions</p>
+                <p class="text-sm text-gray-500 font-bold">Select target page and category to manage Gray Walls banners and promotions</p>
             </div>
             <button type="button" onclick="openAddAdModal(currentAdsTab)"
                     class="inline-flex items-center gap-2 px-5 py-2.5 bg-black text-white text-[10px] tracking-[2px] font-bold uppercase hover:bg-gray-800 transition-colors self-start md:self-auto cursor-pointer">
@@ -776,7 +828,7 @@ function gwRenderAdsTable(array $rows, string $pos, string $csrfToken): void {
                         <i class="bi bi-plus-lg"></i> <?= e($meta[3]) ?>
                     </button>
                 </div>
-                <?php gwRenderAdsTable($groups[$key], $key, $csrfToken); ?>
+                <?php gwRenderAdsTable($groups[$key], $key, $csrfToken, $pageLabels); ?>
             </section>
         <?php endforeach; ?>
     </div>
@@ -803,7 +855,24 @@ function gwRenderAdsTable(array $rows, string $pos, string $csrfToken): void {
             <input type="hidden" name="position" id="ad_position" value="hero">
 
             <div id="ad_non_lookbook_fields" class="space-y-4">
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div>
+                        <label class="field-label">Target Page</label>
+                        <select name="target_page" id="ad_target_page" onchange="syncTargetPageLink()" class="field-input">
+                            <?php foreach ($pageLabels as $pKey => $pTxt): ?>
+                                <option value="<?= e($pKey) ?>"><?= e($pTxt) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="field-label">Category</label>
+                        <select name="category_id" id="ad_category_id" onchange="syncTargetPageLink()" class="field-input">
+                            <option value="">All Categories</option>
+                            <?php foreach ($categoriesList as $cat): ?>
+                                <option value="<?= (int)$cat['id'] ?>" data-slug="<?= e((string)($cat['cat_slug'] ?? '')) ?>"><?= e((string)$cat['cat_label']) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
                     <div>
                         <label class="field-label">Media Type</label>
                         <select name="media_type" id="ad_media_type" onchange="toggleAdMediaMode()" class="field-input">
@@ -811,25 +880,16 @@ function gwRenderAdsTable(array $rows, string $pos, string $csrfToken): void {
                             <option value="video">Video (MP4 / WebM)</option>
                         </select>
                     </div>
-                    <div id="ad_category_wrap" class="hidden">
-                        <label class="field-label">Category (For Category Banners)</label>
-                        <select name="category_id" id="ad_category_id" class="field-input">
-                            <option value="">All / General</option>
-                            <?php foreach ($categoriesList as $cat): ?>
-                                <option value="<?= (int)$cat['id'] ?>"><?= e((string)$cat['cat_label']) ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                         <label class="field-label">Title (English)</label>
-                        <input type="text" name="title_en" id="ad_title_en" class="field-input" placeholder="e.g. Sculpted Walls">
+                        <input type="text" name="title_en" id="ad_title_en" class="field-input" placeholder="e.g. Botanical Collection">
                     </div>
                     <div>
                         <label class="field-label">Title (Arabic)</label>
-                        <input type="text" name="title_ar" id="ad_title_ar" class="field-input" placeholder="مثال: جدران منحوتة">
+                        <input type="text" name="title_ar" id="ad_title_ar" class="field-input" placeholder="مثال: مجموعة النباتات">
                     </div>
                 </div>
 
@@ -847,15 +907,15 @@ function gwRenderAdsTable(array $rows, string $pos, string $csrfToken): void {
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <div>
                         <label class="field-label">Button Text (EN)</label>
-                        <input type="text" name="btn_text_en" id="ad_btn_en" class="field-input" placeholder="Shop Now">
+                        <input type="text" name="btn_text_en" id="ad_btn_en" class="field-input" placeholder="Explore">
                     </div>
                     <div>
                         <label class="field-label">Button Text (AR)</label>
-                        <input type="text" name="btn_text_ar" id="ad_btn_ar" class="field-input" placeholder="تسوق الآن">
+                        <input type="text" name="btn_text_ar" id="ad_btn_ar" class="field-input" placeholder="استكشف">
                     </div>
                     <div>
                         <label class="field-label">Target Link</label>
-                        <input type="text" name="link_url" id="ad_link_url" class="field-input" placeholder="categories.php or product.php">
+                        <input type="text" name="link_url" id="ad_link_url" class="field-input" placeholder="categories.php or search.php?category=...">
                     </div>
                 </div>
             </div>
@@ -983,11 +1043,35 @@ function toggleAdMediaMode() {
     document.getElementById('ad_video_inputs').classList.toggle('grid', isVid);
 }
 
+function syncTargetPageLink() {
+    var pageSel = document.getElementById('ad_target_page');
+    var catSel = document.getElementById('ad_category_id');
+    var linkInp = document.getElementById('ad_link_url');
+    if (!pageSel || !catSel || !linkInp) return;
+
+    var pVal = pageSel.value;
+    var opt = catSel.options[catSel.selectedIndex];
+    var slug = opt ? (opt.getAttribute('data-slug') || '') : '';
+
+    if (linkInp.dataset.manual !== '1') {
+        if (pVal === 'categories' || pVal === 'search') {
+            linkInp.value = slug ? ('search.php?category=' + encodeURIComponent(slug)) : 'categories.php';
+        } else if (pVal === 'product') {
+            linkInp.value = 'product.php';
+        } else {
+            linkInp.value = 'index.php';
+        }
+    }
+}
+
+document.getElementById('ad_link_url').addEventListener('input', function() {
+    this.dataset.manual = this.value.trim() !== '' ? '1' : '';
+});
+
 function applyAdPositionUI(pos) {
     var isLookbook = (pos === 'lookbook');
     document.getElementById('ad_non_lookbook_fields').classList.toggle('hidden', isLookbook);
     document.getElementById('ad_lookbook_fields').classList.toggle('hidden', !isLookbook);
-    document.getElementById('ad_category_wrap').classList.toggle('hidden', pos !== 'middle');
     if (isLookbook) {
         document.getElementById('ad_media_type').value = 'image';
     }
@@ -1002,6 +1086,7 @@ function openAddAdModal(pos) {
     document.getElementById('flag_upd').disabled = true;
     document.getElementById('ad_id').value = 0;
     document.getElementById('ad_position').value = pos;
+    document.getElementById('ad_target_page').value = pos === 'middle' ? 'categories' : 'home';
     document.getElementById('ad_media_type').value = 'image';
     document.getElementById('ad_title_en').value = '';
     document.getElementById('ad_title_ar').value = '';
@@ -1009,7 +1094,6 @@ function openAddAdModal(pos) {
     document.getElementById('ad_sub_ar').value = '';
     document.getElementById('ad_btn_en').value = '';
     document.getElementById('ad_btn_ar').value = '';
-    document.getElementById('ad_link_url').value = '';
     document.getElementById('ad_category_id').value = '';
     document.getElementById('ad_product_id').value = '';
     document.getElementById('ad_img_url').value = '';
@@ -1019,7 +1103,11 @@ function openAddAdModal(pos) {
     document.getElementById('ad_lbl_mob').textContent = 'Choose mobile image';
     document.getElementById('ad_lbl_vid').textContent = 'Choose video file';
     document.getElementById('ad_lbl_post').textContent = 'Choose poster image';
+    var linkInp = document.getElementById('ad_link_url');
+    linkInp.dataset.manual = '';
+    linkInp.value = '';
     applyAdPositionUI(pos);
+    syncTargetPageLink();
     document.getElementById('adModal').classList.add('open');
 }
 
@@ -1032,6 +1120,7 @@ function openEditAdFromBtn(btn) {
     document.getElementById('flag_upd').disabled = false;
     document.getElementById('ad_id').value = ad.id || 0;
     document.getElementById('ad_position').value = pos;
+    document.getElementById('ad_target_page').value = ad.target_page || (pos === 'middle' ? 'categories' : 'home');
     document.getElementById('ad_media_type').value = (pos === 'lookbook') ? 'image' : (ad.media_type || 'image');
     document.getElementById('ad_title_en').value = ad.title_en || '';
     document.getElementById('ad_title_ar').value = ad.title_ar || '';
@@ -1039,7 +1128,9 @@ function openEditAdFromBtn(btn) {
     document.getElementById('ad_sub_ar').value = ad.sub_title_ar || '';
     document.getElementById('ad_btn_en').value = ad.btn_text_en || '';
     document.getElementById('ad_btn_ar').value = ad.btn_text_ar || '';
-    document.getElementById('ad_link_url').value = ad.link_url || '';
+    var linkInp = document.getElementById('ad_link_url');
+    linkInp.value = ad.link_url || '';
+    linkInp.dataset.manual = (ad.link_url || '').trim() !== '' ? '1' : '';
     document.getElementById('ad_category_id').value = ad.category_id || '';
     document.getElementById('ad_product_id').value = ad.product_id || '';
     document.getElementById('ad_img_url').value = ad.image_url || '';
