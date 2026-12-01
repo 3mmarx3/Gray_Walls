@@ -149,6 +149,13 @@ if (!function_exists('gwRateLimit')) {
     }
 }
 
+if (!function_exists('gwRenderErrorPage')) {
+    function gwRenderErrorPage(int $statusCode, ?string $title = null, ?string $description = null): void {
+        require_once __DIR__ . '/errors/render.php';
+        gwOutputBrandedError($statusCode, $title, $description);
+    }
+}
+
 if (!function_exists('gwLogActivity')) {
     function gwLogActivity(PDO $pdo, string $action, ?string $entityType = null, ?string $entityId = null, ?string $details = null): void {
         try {

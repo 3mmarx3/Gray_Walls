@@ -1,47 +1,13 @@
 <?php
 declare(strict_types=1);
-if (session_status() !== PHP_SESSION_ACTIVE) {
-    session_start();
-}
-
-$dbCandidates = [
-    __DIR__ . '/../config/db.php',
-    __DIR__ . '/../../config/db.php',
-    __DIR__ . '/../includes/config/db.php',
-    __DIR__ . '/../../includes/config/db.php',
-    __DIR__ . '/db.php',
-];
-
-$dbLoaded = false;
-foreach ($dbCandidates as $dbFile) {
-    if (is_file($dbFile)) {
-        require_once $dbFile;
-        $dbLoaded = true;
-        break;
-    }
-}
-
-if (!$dbLoaded || !isset($pdo)) {
-    http_response_code(500);
-    exit('Database configuration file not found.');
-}
-
-function e(?string $v): string {
-    return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
-}
+require_once __DIR__ . '/../includes/bootstrap.php';
 
 function imgUrl(string $src, int $w = 1200): string {
-    if (strpos($src, 'http://') === 0 || strpos($src, 'https://') === 0 || strpos($src, '/') !== false) {
-        return $src;
-    }
-    return 'https://images.unsplash.com/photo-' . $src . '?auto=format&fit=crop&w=' . $w . '&q=75';
+    return gwImgUrl($src, $w);
 }
 
 function vidUrl(string $src): string {
-    if (strpos($src, 'http://') === 0 || strpos($src, 'https://') === 0 || strpos($src, '/') !== false) {
-        return $src;
-    }
-    return 'assets/videos/' . ltrim($src, '/');
+    return gwVidUrl($src);
 }
 
 $sessionId = session_id();
@@ -143,8 +109,8 @@ if ($slug !== '') {
 
 $product = $stmt->fetch();
 if (!$product) {
-    http_response_code(404);
-    exit('Product not found.');
+    require_once __DIR__ . '/../includes/bootstrap.php';
+    gwRenderErrorPage(404, 'This mural design could not be found.', 'The wallpaper you are looking for may be unavailable or moved. Explore our curated collections below.');
 }
 
 $pid = (int)$product['id'];
@@ -209,6 +175,15 @@ $defaultMat = $materials[0] ?? [
     'price_per_m2' => $product['base_price'],
     'old_price_per_m2' => $product['old_price'] ?: $product['base_price']
 ];
+$reqMatCode = strtolower(trim((string)($_GET['material'] ?? '')));
+if ($reqMatCode !== '' && $materials) {
+    foreach ($materials as $mItem) {
+        if (strtolower((string)($mItem['code'] ?? '')) === $reqMatCode) {
+            $defaultMat = $mItem;
+            break;
+        }
+    }
+}
 
 $defaultCw = $colorways[0] ?? null;
 $hasStory = trim((string)($product['story_title_en'] ?? '')) !== ''
@@ -524,9 +499,15 @@ main>section{overflow-x:clip;position:relative;isolation:isolate}
           </div>
         </div>
 
+<?php
+$gwWaProd = preg_replace('/[^0-9]/', '', gwSetting($pdo, 'whatsapp_number', '201000000000'));
+if ($gwWaProd === '') {
+    $gwWaProd = '201000000000';
+}
+?>
         <div class="mt-5 grid sm:grid-cols-2 gap-2.5">
           <button id="addCartBtn" type="button" class="cta-dark" data-ar="أضف إلى السلة">Add to Cart</button>
-          <a id="waOrderBtn" href="https://wa.me/20000000000" target="_blank" rel="noopener" class="h-[52px] inline-flex items-center justify-center gap-2 border border-charcoal text-charcoal text-[12px] tracking-[.15em] uppercase font-medium rounded-[6px] hover:bg-[#25D366] hover:border-[#25D366] hover:text-white transition-colors" data-ar="اطلب عبر واتساب">Order via WhatsApp</a>
+          <a id="waOrderBtn" href="https://wa.me/<?= e($gwWaProd) ?>" target="_blank" rel="noopener" class="h-[52px] inline-flex items-center justify-center gap-2 border border-charcoal text-charcoal text-[12px] tracking-[.15em] uppercase font-medium rounded-[6px] hover:bg-[#25D366] hover:border-[#25D366] hover:text-white transition-colors" data-ar="اطلب عبر واتساب">Order via WhatsApp</a>
         </div>
       </div>
 
@@ -787,7 +768,7 @@ main>section{overflow-x:clip;position:relative;isolation:isolate}
 <div id="toast" class="toast" role="status"></div>
 
 <div id="floatCta" class="fixed bottom-5 end-5 z-40 flex flex-col gap-3 opacity-0 pointer-events-none translate-y-3 transition-all">
-  <a href="https://wa.me/20000000000" class="fab bg-[#25D366] text-white" aria-label="WhatsApp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 21l1.5-4.5A8.5 8.5 0 1112 20.5a8.5 8.5 0 01-4-1z"/><path d="M9 8.5c0 3.5 3 6.5 6.5 6.5l1-1.5-2-1-1 .7a4 4 0 01-2-2l.7-1-1-2z" fill="currentColor"/></svg></a>
+  <a href="https://wa.me/<?= e($gwWaProd) ?>" target="_blank" rel="noopener" class="fab bg-[#25D366] text-white" aria-label="WhatsApp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 21l1.5-4.5A8.5 8.5 0 1112 20.5a8.5 8.5 0 01-4-1z"/><path d="M9 8.5c0 3.5 3 6.5 6.5 6.5l1-1.5-2-1-1 .7a4 4 0 01-2-2l.7-1-1-2z" fill="currentColor"/></svg></a>
 </div>
 
 <script>
@@ -882,7 +863,7 @@ function updatePrice(){
   var msg=ar
     ?'مرحباً Gray Walls، أريد طلب تصميم '+productNameAr+' ('+productSku+') - اللون: '+curTone.ar+' - المقاس: '+w+'×'+h+' سم ('+bill.toFixed(2)+' م²) - الخامة: '+curMat.ar+(pInstall.checked?' مع التركيب':'')+' - الإجمالي: '+total.toLocaleString()+' جنيه.'
     :'Hello Gray Walls, I would like to order '+productNameEn+' ('+productSku+') - Tone: '+curTone.en+' - Size: '+w+'x'+h+' cm ('+bill.toFixed(2)+' m²) - Material: '+curMat.en+(pInstall.checked?' + Installation':'')+' - Total: '+total.toLocaleString()+' EGP.';
-  $('#waOrderBtn').href='https://wa.me/20000000000?text='+encodeURIComponent(msg);
+  $('#waOrderBtn').href='https://wa.me/'+<?= json_encode($gwWaProd) ?>+'?text='+encodeURIComponent(msg);
 }
 
 toneOpts.forEach(function(b){

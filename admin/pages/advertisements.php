@@ -149,14 +149,14 @@ function gwFixMedia(?string $path, bool $fallback = true): string {
     if ($p === '') {
         return $fallback ? GW_NO_IMG : '';
     }
-    if (preg_match('/^https?:\/\//i', $p) || str_starts_with($p, '/')) {
+    if (preg_match('/^https?:\/\//i', $p) || strpos($p, '/') === 0) {
         return $p;
     }
     $p = ltrim($p, './');
-    if (str_starts_with($p, 'admin/')) {
+    if (strpos($p, 'admin/') === 0) {
         return '../' . substr($p, 6);
     }
-    if (str_starts_with($p, 'uploads/') || str_starts_with($p, 'assets/') || str_starts_with($p, 'logo/')) {
+    if (strpos($p, 'uploads/') === 0 || strpos($p, 'assets/') === 0 || strpos($p, 'logo/') === 0) {
         return '../../' . $p;
     }
     return 'https://images.unsplash.com/photo-' . $p . '?auto=format&fit=crop&w=900&q=75';
@@ -481,7 +481,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pdo->prepare("DELETE FROM advertisements WHERE id = ?")->execute([$id]);
             foreach (['image_url', 'mobile_image_url', 'video_url', 'poster_url'] as $col) {
                 $val = (string)($currAd[$col] ?? '');
-                if ($val !== '' && str_starts_with($val, 'uploads/banners/')) {
+                if ($val !== '' && strpos($val, 'uploads/banners/') === 0) {
                     $file = $targetDir . basename($val);
                     if (is_file($file)) @unlink($file);
                 }

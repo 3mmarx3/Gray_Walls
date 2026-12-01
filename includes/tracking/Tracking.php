@@ -66,27 +66,34 @@ class GrayWallsTracking
         if ($id === '') {
             return ['valid' => false, 'reason' => 'Not configured (empty ID)'];
         }
-        return match ($platform) {
-            'gtm' => preg_match('/^GTM-[A-Z0-9]{4,12}$/i', $id)
-                ? ['valid' => true, 'reason' => 'Valid GTM Container ID']
-                : ['valid' => false, 'reason' => 'Expected format: GTM-XXXXXXX'],
-            'ga4' => preg_match('/^G-[A-Z0-9]{6,14}$/i', $id)
-                ? ['valid' => true, 'reason' => 'Valid GA4 Measurement ID']
-                : ['valid' => false, 'reason' => 'Expected format: G-XXXXXXXXXX'],
-            'meta' => preg_match('/^[0-9]{10,20}$/', $id)
-                ? ['valid' => true, 'reason' => 'Valid Meta Pixel ID']
-                : ['valid' => false, 'reason' => 'Expected 10-20 numeric digits'],
-            'tiktok' => preg_match('/^[A-Z0-9]{10,30}$/i', $id)
-                ? ['valid' => true, 'reason' => 'Valid TikTok Pixel ID']
-                : ['valid' => false, 'reason' => 'Expected alphanumeric TikTok Pixel ID'],
-            'google_ads' => preg_match('/^AW-[0-9]{6,14}$/i', $id)
-                ? ['valid' => true, 'reason' => 'Valid Google Ads Conversion ID']
-                : ['valid' => false, 'reason' => 'Expected format: AW-XXXXXXXXXX'],
-            'pinterest' => preg_match('/^[0-9]{10,20}$/', $id)
-                ? ['valid' => true, 'reason' => 'Valid Pinterest Tag ID']
-                : ['valid' => false, 'reason' => 'Expected numeric Pinterest Tag ID'],
-            default => ['valid' => true, 'reason' => 'OK'],
-        };
+        switch ($platform) {
+            case 'gtm':
+                return preg_match('/^GTM-[A-Z0-9]{4,12}$/i', $id)
+                    ? ['valid' => true, 'reason' => 'Valid GTM Container ID']
+                    : ['valid' => false, 'reason' => 'Expected format: GTM-XXXXXXX'];
+            case 'ga4':
+                return preg_match('/^G-[A-Z0-9]{6,14}$/i', $id)
+                    ? ['valid' => true, 'reason' => 'Valid GA4 Measurement ID']
+                    : ['valid' => false, 'reason' => 'Expected format: G-XXXXXXXXXX'];
+            case 'meta':
+                return preg_match('/^[0-9]{10,20}$/', $id)
+                    ? ['valid' => true, 'reason' => 'Valid Meta Pixel ID']
+                    : ['valid' => false, 'reason' => 'Expected 10-20 numeric digits'];
+            case 'tiktok':
+                return preg_match('/^[A-Z0-9]{10,30}$/i', $id)
+                    ? ['valid' => true, 'reason' => 'Valid TikTok Pixel ID']
+                    : ['valid' => false, 'reason' => 'Expected alphanumeric TikTok Pixel ID'];
+            case 'google_ads':
+                return preg_match('/^AW-[0-9]{6,14}$/i', $id)
+                    ? ['valid' => true, 'reason' => 'Valid Google Ads Conversion ID']
+                    : ['valid' => false, 'reason' => 'Expected format: AW-XXXXXXXXXX'];
+            case 'pinterest':
+                return preg_match('/^[0-9]{10,20}$/', $id)
+                    ? ['valid' => true, 'reason' => 'Valid Pinterest Tag ID']
+                    : ['valid' => false, 'reason' => 'Expected numeric Pinterest Tag ID'];
+            default:
+                return ['valid' => true, 'reason' => 'OK'];
+        }
     }
 
     public static function isGtmContainerExpected(): bool
@@ -199,7 +206,6 @@ class GrayWallsTracking
             return $results;
         }
 
-        // Meta Conversions API (server-side with shared event_id for deduplication)
         $metaId = trim((string)($cfg['meta_pixel_id'] ?? ''));
         $metaToken = trim((string)($cfg['meta_capi_token'] ?? ''));
         $metaMap = ['view_item' => 'ViewContent', 'search' => 'Search', 'add_to_cart' => 'AddToCart', 'begin_checkout' => 'InitiateCheckout', 'add_payment_info' => 'AddPaymentInfo', 'purchase' => 'Purchase', 'generate_lead' => 'Lead', 'sign_up' => 'CompleteRegistration', 'click_whatsapp' => 'Contact', 'customize_product' => 'CustomizeProduct'];
@@ -222,7 +228,6 @@ class GrayWallsTracking
             $results['meta_capi'] = self::postJson('meta', $eventName, "https://graph.facebook.com/v19.0/{$metaId}/events?access_token=" . rawurlencode($metaToken), $body);
         }
 
-        // TikTok Events API (server-side with shared event_id)
         $ttId = trim((string)($cfg['tiktok_pixel_id'] ?? ''));
         $ttToken = trim((string)($cfg['tiktok_api_token'] ?? ''));
         $ttMap = ['view_item' => 'ViewContent', 'search' => 'Search', 'add_to_cart' => 'AddToCart', 'begin_checkout' => 'InitiateCheckout', 'add_payment_info' => 'AddPaymentInfo', 'purchase' => 'CompletePayment', 'generate_lead' => 'SubmitForm', 'click_whatsapp' => 'Contact', 'sign_up' => 'CompleteRegistration'];

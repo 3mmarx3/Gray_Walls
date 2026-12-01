@@ -118,13 +118,14 @@ $stmtList = $pdo->prepare("
     FROM newsletter_subscribers
     {$where}
     ORDER BY id DESC
-    LIMIT :lim OFFSET :off
+    LIMIT ? OFFSET ?
 ");
-foreach ($params as $idx => $val) {
-    $stmtList->bindValue($idx + 1, $val, PDO::PARAM_STR);
+$bindIdx = 1;
+foreach ($params as $val) {
+    $stmtList->bindValue($bindIdx++, $val, PDO::PARAM_STR);
 }
-$stmtList->bindValue(':lim', $limit, PDO::PARAM_INT);
-$stmtList->bindValue(':off', $offset, PDO::PARAM_INT);
+$stmtList->bindValue($bindIdx++, $limit, PDO::PARAM_INT);
+$stmtList->bindValue($bindIdx++, $offset, PDO::PARAM_INT);
 $stmtList->execute();
 $subscribers = $stmtList->fetchAll();
 

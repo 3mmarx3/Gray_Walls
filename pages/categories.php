@@ -1,40 +1,9 @@
 <?php
 declare(strict_types=1);
-if (session_status() !== PHP_SESSION_ACTIVE) {
-    session_start();
-}
-
-$dbCandidates = [
-    __DIR__ . '/../config/db.php',
-    __DIR__ . '/../../config/db.php',
-    __DIR__ . '/../includes/config/db.php',
-    __DIR__ . '/../../includes/config/db.php',
-    __DIR__ . '/db.php',
-];
-
-$dbLoaded = false;
-foreach ($dbCandidates as $dbFile) {
-    if (is_file($dbFile)) {
-        require_once $dbFile;
-        $dbLoaded = true;
-        break;
-    }
-}
-
-if (!$dbLoaded || !isset($pdo)) {
-    http_response_code(500);
-    exit('Database configuration file not found.');
-}
-
-function e(?string $v): string {
-    return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
-}
+require_once __DIR__ . '/../includes/bootstrap.php';
 
 function imgUrl(string $src, int $w = 1200): string {
-    if (strpos($src, 'http://') === 0 || strpos($src, 'https://') === 0 || strpos($src, '/') !== false) {
-        return $src;
-    }
-    return 'https://images.unsplash.com/photo-' . $src . '?auto=format&fit=crop&w=' . $w . '&q=75';
+    return gwImgUrl($src, $w);
 }
 
 $catRows = $pdo->query('
@@ -68,9 +37,11 @@ $catRows = $pdo->query('
             ORDER BY p6.id ASC
             LIMIT 1) AS sample_desc_ar
     FROM categories c
-    LEFT JOIN products p ON p.category_id = c.id AND p.is_active = 1
+    INNER JOIN products p ON p.category_id = c.id AND p.is_active = 1
+    WHERE c.is_active = 1
     GROUP BY c.id, c.slug, c.name_en, c.name_ar
-    ORDER BY c.id ASC
+    HAVING COUNT(p.id) > 0
+    ORDER BY c.display_order ASC, c.id ASC
 ')->fetchAll();
 
 $categories = [];
@@ -198,9 +169,28 @@ img{display:block;max-width:100%}
   </section>
 
   <?php if (!$categories): ?>
-    <div class="py-20 text-center border-b border-linen">
-      <p class="font-serif text-3xl text-charcoal" data-ar="لا توجد تصنيفات متاحة حالياً">No categories available yet</p>
-    </div>
+    <?php
+    require_once __DIR__ . '/../includes/components/empty-state.php';
+    gwRenderEmptyState([
+        'icon'       => 'products',
+        'eyebrow_en' => 'Collections',
+        'eyebrow_ar' => 'المجموعات',
+        'title_en'   => 'No collections available right now.',
+        'title_ar'   => 'لا توجد تصنيفات متاحة حالياً.',
+        'desc_en'    => 'Explore our full catalog or design a custom wall mural in our studio.',
+        'desc_ar'    => 'استكشف الكتالوج الكامل أو صمّم جدارك في الاستوديو التفاعلي.',
+        'primary'    => [
+            'label_en' => 'Explore Products',
+            'label_ar' => 'تصفح المنتجات',
+            'href'     => gwUrl('pages/products.php'),
+        ],
+        'secondary'  => [
+            'label_en' => 'Custom Wall Studio',
+            'label_ar' => 'استوديو التصميم المخصص',
+            'href'     => gwUrl('pages/customize.php'),
+        ],
+    ]);
+    ?>
   <?php else: ?>
 
     <section>

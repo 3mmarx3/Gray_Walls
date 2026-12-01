@@ -1,11 +1,13 @@
 RewriteEngine On
 
-# Protect sensitive files
+ErrorDocument 404 /Gray_Walls/includes/errors/404.php
+ErrorDocument 403 /Gray_Walls/includes/errors/403.php
+ErrorDocument 500 /Gray_Walls/includes/errors/500.php
+
 <FilesMatch "\.(sql|env|log|ini|sh)$">
     Require all denied
 </FilesMatch>
 
-# Route clean root storefront links to pages/ and auth/ when root file does not exist
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteRule ^(products|product|categories|search|cart|checkout|order_receipt|customize|about|contact|wishlist)\.php$ pages/$1.php [L,QSA]
 

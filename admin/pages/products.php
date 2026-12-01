@@ -185,14 +185,15 @@ $sql = "
     LEFT JOIN categories c ON p.category_id = c.id
     {$searchQuery}
     ORDER BY p.id DESC
-    LIMIT :lim OFFSET :off
+    LIMIT ? OFFSET ?
 ";
 $stmtProds = $pdo->prepare($sql);
-foreach ($params as $idx => $val) {
-    $stmtProds->bindValue($idx + 1, $val, PDO::PARAM_STR);
+$bindIdx = 1;
+foreach ($params as $val) {
+    $stmtProds->bindValue($bindIdx++, $val, PDO::PARAM_STR);
 }
-$stmtProds->bindValue(':lim', $limit, PDO::PARAM_INT);
-$stmtProds->bindValue(':off', $offset, PDO::PARAM_INT);
+$stmtProds->bindValue($bindIdx++, $limit, PDO::PARAM_INT);
+$stmtProds->bindValue($bindIdx++, $offset, PDO::PARAM_INT);
 $stmtProds->execute();
 $products = $stmtProds->fetchAll();
 

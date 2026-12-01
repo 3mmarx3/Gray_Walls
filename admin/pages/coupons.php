@@ -71,10 +71,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_coupon'])) {
     }
     $expiry = trim((string)($_POST['expiry_date'] ?? ''));
     $limit  = max(1, (int)($_POST['usage_limit'] ?? 100));
+    $minOrd = max(0.0, (float)($_POST['min_order_amount'] ?? 0));
 
     if ($code !== '') {
-        $stmt = $pdo->prepare('INSERT INTO coupons (code, discount_amount, discount_type, expiry_date, usage_limit, is_active) VALUES (?, ?, ?, ?, ?, 1)');
-        $stmt->execute([$code, $value, $type, $expiry !== '' ? $expiry : null, $limit]);
+        $stmt = $pdo->prepare('INSERT INTO coupons (code, discount_amount, discount_type, min_order_amount, expiry_date, usage_limit, is_active) VALUES (?, ?, ?, ?, ?, ?, 1)');
+        $stmt->execute([$code, $value, $type, $minOrd, $expiry !== '' ? $expiry : null, $limit]);
     }
 
     header('Location: coupons.php');
@@ -97,11 +98,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_coupon'])) {
     }
     $expiry = trim((string)($_POST['expiry_date'] ?? ''));
     $limit  = max(1, (int)($_POST['usage_limit'] ?? 100));
+    $minOrd = max(0.0, (float)($_POST['min_order_amount'] ?? 0));
     $active = ((int)($_POST['is_active'] ?? 1) === 1) ? 1 : 0;
 
     if ($id > 0 && $code !== '') {
-        $stmt = $pdo->prepare('UPDATE coupons SET code = ?, discount_amount = ?, discount_type = ?, expiry_date = ?, usage_limit = ?, is_active = ? WHERE id = ?');
-        $stmt->execute([$code, $value, $type, $expiry !== '' ? $expiry : null, $limit, $active, $id]);
+        $stmt = $pdo->prepare('UPDATE coupons SET code = ?, discount_amount = ?, discount_type = ?, min_order_amount = ?, expiry_date = ?, usage_limit = ?, is_active = ? WHERE id = ?');
+        $stmt->execute([$code, $value, $type, $minOrd, $expiry !== '' ? $expiry : null, $limit, $active, $id]);
     }
 
     header('Location: coupons.php');
@@ -230,6 +232,10 @@ $inactiveCount = count(array_filter($couponsRes, static fn($c) => (int)($c['is_a
                     <label class="field-label">Usage Limit</label>
                     <input type="number" min="1" name="usage_limit" value="100" class="field-input">
                 </div>
+                <div class="md:col-span-2">
+                    <label class="field-label">Minimum Order Amount (EGP)</label>
+                    <input type="number" step="0.01" min="0" name="min_order_amount" value="0" class="field-input" placeholder="0.00">
+                </div>
             </div>
             <div class="flex items-center justify-end gap-3 pt-2 border-t border-gray-100">
                 <button type="button" onclick="closeModal('addModal')" class="px-5 py-2.5 border border-gray-200 text-xs tracking-[1px] font-bold text-gray-600 uppercase hover:border-black hover:text-black transition-all cursor-pointer">
@@ -282,6 +288,10 @@ $inactiveCount = count(array_filter($couponsRes, static fn($c) => (int)($c['is_a
                 <div>
                     <label class="field-label">Usage Limit</label>
                     <input type="number" min="1" name="usage_limit" id="edit_usage_limit" class="field-input">
+                </div>
+                <div>
+                    <label class="field-label">Minimum Order Amount (EGP)</label>
+                    <input type="number" step="0.01" min="0" name="min_order_amount" id="edit_min_order_amount" value="0" class="field-input">
                 </div>
                 <div>
                     <label class="field-label">Status</label>
@@ -446,6 +456,7 @@ $inactiveCount = count(array_filter($couponsRes, static fn($c) => (int)($c['is_a
                                                     'discount_type' => (string)($coupon['discount_type'] ?? 'percentage'),
                                                     'expiry_date' => (string)($coupon['expiry_date'] ?? ''),
                                                     'usage_limit' => (int)($coupon['usage_limit'] ?? 100),
+                                                    'min_order_amount' => (string)($coupon['min_order_amount'] ?? '0'),
                                                     'is_active' => (int)($coupon['is_active'] ?? 1),
                                                 ], JSON_UNESCAPED_UNICODE | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_HEX_TAG) ?>'
                                                 onclick="openEditFromBtn(this)"
@@ -521,6 +532,7 @@ $inactiveCount = count(array_filter($couponsRes, static fn($c) => (int)($c['is_a
         document.getElementById('edit_discount_type').value = coupon.discount_type || 'percentage';
         document.getElementById('edit_expiry_date').value = coupon.expiry_date || '';
         document.getElementById('edit_usage_limit').value = coupon.usage_limit || 100;
+        document.getElementById('edit_min_order_amount').value = coupon.min_order_amount || '0';
         document.getElementById('edit_is_active').value = (coupon.is_active !== undefined && coupon.is_active !== null) ? coupon.is_active : 1;
         openModal('editModal');
     }

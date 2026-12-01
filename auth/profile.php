@@ -310,11 +310,28 @@ select.field-in{appearance:none;background-image:url("data:image/svg+xml,%3Csvg 
         </div>
 
         <?php if (!$orders): ?>
-          <div class="py-20 text-center border-b border-linen px-6">
-            <p class="font-serif text-3xl text-charcoal" data-ar="لا توجد طلبات حتى الآن">No orders yet</p>
-            <p class="text-sm text-umber mt-2" data-ar="تصفح تصاميم ورق الحائط لبدء طلبك الأول.">Explore our murals to place your first custom order.</p>
-            <a href="../pages/products.php" class="cta-dark mt-7 inline-flex" data-ar="تصفح التصاميم">Browse Murals</a>
-          </div>
+          <?php
+          require_once __DIR__ . '/../includes/components/empty-state.php';
+          gwRenderEmptyState([
+              'icon'       => 'orders',
+              'eyebrow_en' => 'Order History',
+              'eyebrow_ar' => 'سجل الطلبات',
+              'title_en'   => 'No orders yet.',
+              'title_ar'   => 'لا توجد طلبات حتى الآن.',
+              'desc_en'    => 'Explore our collection and place your first made-to-measure wall mural order.',
+              'desc_ar'    => 'استكشف مجموعتنا وابدأ طلبك الأول لورق الحائط المطبوع على مقاس جدارك.',
+              'primary'    => [
+                  'label_en' => 'Explore Products',
+                  'label_ar' => 'تصفح المنتجات',
+                  'href'     => gwUrl('pages/products.php'),
+              ],
+              'secondary'  => [
+                  'label_en' => 'Design Your Wall',
+                  'label_ar' => 'صمّم جدارك',
+                  'href'     => gwUrl('pages/customize.php'),
+              ],
+          ]);
+          ?>
         <?php else: ?>
           <div class="divide-y divide-linen border-b border-linen">
             <?php foreach ($orders as $ord): ?>
@@ -346,7 +363,7 @@ select.field-in{appearance:none;background-image:url("data:image/svg+xml,%3Csvg 
                     <b class="font-serif text-2xl font-normal text-charcoal leading-none" dir="ltr"><?= number_format((float)$ord['grand_total']) ?> <span class="text-xs font-sans text-umber" data-ar="جنيه">EGP</span></b>
                     <div class="flex items-center gap-4 text-xs">
                       <button type="button" data-toggle-order="ord-<?= $oid ?>" class="font-medium text-charcoal underline underline-offset-4 hover:text-bronze transition-colors cursor-pointer" data-ar="تفاصيل الأوردر">Order Details</button>
-                      <a href="order_receipt.php?order=<?= rawurlencode((string)$ord['order_number']) ?>" class="font-medium text-bronze underline underline-offset-4 hover:text-charcoal transition-colors" data-ar="الإيصال">Receipt</a>
+                      <a href="<?= e(gwUrl('pages/order_receipt.php?order=' . rawurlencode((string)$ord['order_number']))) ?>" class="font-medium text-bronze underline underline-offset-4 hover:text-charcoal transition-colors" data-ar="الإيصال">Receipt</a>
                     </div>
                   </div>
                 </div>
@@ -380,7 +397,7 @@ select.field-in{appearance:none;background-image:url("data:image/svg+xml,%3Csvg 
                   <div class="flex flex-wrap items-center justify-between gap-3 pt-1 text-xs text-umber">
                     <span><span data-ar="عنوان التسليم:">Address:</span> <b class="font-medium text-charcoal"><?= e((string)$ord['street_address']) ?></b></span>
                     <?php if (!empty($ord['receipt_path'])): ?>
-                      <a href="<?= e((string)$ord['receipt_path']) ?>" target="_blank" rel="noopener" class="text-bronze font-medium underline underline-offset-4" data-ar="عرض الإيصال المرفوع">Uploaded Receipt</a>
+                      <a href="<?= e(gwUrl((string)$ord['receipt_path'])) ?>" target="_blank" rel="noopener" class="text-bronze font-medium underline underline-offset-4" data-ar="عرض الإيصال المرفوع">Uploaded Receipt</a>
                     <?php endif; ?>
                   </div>
                 </div>

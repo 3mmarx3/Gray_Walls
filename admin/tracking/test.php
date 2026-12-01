@@ -42,12 +42,20 @@ $page_title = 'Tracking Diagnostics';
         <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
             <?php foreach ($health as $key => $res):
                 $st = (string)($res['status'] ?? 'not_configured');
-                $badge = match ($st) {
-                    'pass' => 'bg-emerald-100 text-emerald-800',
-                    'fail' => 'bg-red-100 text-red-800',
-                    'warning' => 'bg-amber-100 text-amber-800',
-                    default => 'bg-gray-100 text-gray-600',
-                };
+                switch ($st) {
+                    case 'pass':
+                        $badge = 'bg-emerald-100 text-emerald-800';
+                        break;
+                    case 'fail':
+                        $badge = 'bg-red-100 text-red-800';
+                        break;
+                    case 'warning':
+                        $badge = 'bg-amber-100 text-amber-800';
+                        break;
+                    default:
+                        $badge = 'bg-gray-100 text-gray-600';
+                        break;
+                }
             ?>
             <div class="bg-white border border-gray-100 p-5 space-y-2">
                 <div class="flex items-center justify-between">

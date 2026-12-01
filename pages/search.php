@@ -1,41 +1,10 @@
 <?php
 declare(strict_types=1);
-if (session_status() !== PHP_SESSION_ACTIVE) {
-    session_start();
-}
 
-$dbCandidates = [
-    __DIR__ . '/../config/db.php',
-    __DIR__ . '/../../config/db.php',
-    __DIR__ . '/../includes/config/db.php',
-    __DIR__ . '/../../includes/config/db.php',
-    __DIR__ . '/db.php',
-];
-
-$dbLoaded = false;
-foreach ($dbCandidates as $dbFile) {
-    if (is_file($dbFile)) {
-        require_once $dbFile;
-        $dbLoaded = true;
-        break;
-    }
-}
-
-if (!$dbLoaded || !isset($pdo)) {
-    http_response_code(500);
-    exit('Database configuration file not found.');
-}
-
-function e(?string $v): string {
-    return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
-}
-
-function imgUrl(string $src, int $w = 800): string {
-    if (strpos($src, 'http://') === 0 || strpos($src, 'https://') === 0 || strpos($src, '/') !== false) {
-        return $src;
-    }
-    return 'https://images.unsplash.com/photo-' . $src . '?auto=format&fit=crop&w=' . $w . '&q=75';
-}
+require_once __DIR__ . '/../includes/bootstrap.php';
+require_once __DIR__ . '/../includes/catalog_service.php';
+require_once __DIR__ . '/../includes/wishlist_service.php';
+require_once __DIR__ . '/../includes/components/product-card.php';
 
 $sessionId = session_id();
 
@@ -47,7 +16,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'add_t
         exit;
     }
 
-    $pStmt = $pdo->prepare('SELECT id, base_price FROM products WHERE id = ? AND is_active = 1 LIMIT 1');
+    $pStmt = $pdo->prepare('SELECT id, sku, base_price FROM products WHERE id = ? AND is_active = 1 LIMIT 1');
     $pStmt->execute([$pid]);
     $prod = $pStmt->fetch();
     if (!$prod) {
@@ -55,22 +24,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'add_t
         exit;
     }
 
+    $isKit = ((string)($prod['sku'] ?? '') === 'GW-KIT');
+    $type = $isKit ? 'kit' : 'wall';
+
     $cwFirst = $pdo->prepare('SELECT id FROM product_colorways WHERE product_id = ? ORDER BY sort_order ASC, id ASC LIMIT 1');
     $cwFirst->execute([$pid]);
     $cid = $cwFirst->fetchColumn() ?: null;
 
     $mFirst = $pdo->query('SELECT id, price_per_m2 FROM materials ORDER BY sort_order ASC, id ASC LIMIT 1')->fetch();
     $mid = $mFirst ? (int)$mFirst['id'] : null;
-    $unitPrice = $mFirst ? (float)$mFirst['price_per_m2'] : (float)$prod['base_price'];
+    $unitPrice = $isKit ? (float)$prod['base_price'] : ($mFirst ? (float)$mFirst['price_per_m2'] : (float)$prod['base_price']);
 
-    $w = 350;
-    $h = 260;
+    $w = $isKit ? 0 : 350;
+    $h = $isKit ? 0 : 260;
     $netArea = ($w * $h) / 10000;
     $billArea = $netArea * 1.1;
-    $totalPrice = round($billArea * $unitPrice, 2);
+    $totalPrice = $isKit ? round($unitPrice, 2) : round($billArea * $unitPrice, 2);
 
-    $ins = $pdo->prepare('INSERT INTO cart_items (session_id, product_id, colorway_id, material_id, item_type, width_cm, height_cm, safety_margin, include_install, quantity, unit_price, total_price) VALUES (?, ?, ?, ?, "wall", ?, ?, 1, 0, 1, ?, ?)');
-    $ins->execute([$sessionId, $pid, $cid, $mid, $w, $h, $unitPrice, $totalPrice]);
+    $ins = $pdo->prepare('INSERT INTO cart_items (session_id, product_id, colorway_id, material_id, item_type, width_cm, height_cm, safety_margin, include_install, quantity, unit_price, total_price) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, 1, ?, ?)');
+    $ins->execute([$sessionId, $pid, $cid, $mid, $type, $w, $h, $unitPrice, $totalPrice]);
 
     $cntStmt = $pdo->prepare('SELECT COALESCE(SUM(quantity), 0) FROM cart_items WHERE session_id = ?');
     $cntStmt->execute([$sessionId]);
@@ -80,96 +52,84 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'add_t
     exit;
 }
 
+$facets = gwCatalogGetFacets($pdo);
+$defaultPerPage = 9;
+$ajaxMode = isset($_GET['ajax']) ? (string)$_GET['ajax'] : '';
+
+if ($ajaxMode === '1' || $ajaxMode === 'suggest') {
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    if ($ajaxMode === 'suggest') {
+        $suggRes = gwCatalogQuery($pdo, [
+            'q' => $_GET['q'] ?? '',
+            'per_page' => 6,
+            'page' => 1,
+            'sort' => 'relevance',
+        ], $facets);
+        echo json_encode($suggRes, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        exit;
+    }
+    $queryInput = $_GET;
+    if (!isset($queryInput['per_page'])) {
+        $queryInput['per_page'] = $defaultPerPage;
+    }
+    $res = gwCatalogQuery($pdo, $queryInput, $facets);
+    echo json_encode($res, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit;
+}
+
+$queryInput = $_GET;
+if (!isset($queryInput['per_page'])) {
+    $queryInput['per_page'] = $defaultPerPage;
+}
+$result = gwCatalogQuery($pdo, $queryInput, $facets);
+
 $cntStmt = $pdo->prepare('SELECT COALESCE(SUM(quantity), 0) FROM cart_items WHERE session_id = ?');
 $cntStmt->execute([$sessionId]);
 $initialCartCount = (int)$cntStmt->fetchColumn();
 
-$catRows = $pdo->query('SELECT slug, name_en, name_ar FROM categories ORDER BY id ASC')->fetchAll();
+$searchCategories = $facets['categories'];
+$materials = $facets['materials'];
+$minPriceSlider = (int)$facets['minPriceBound'];
+$maxPriceSlider = (int)$facets['maxPriceBound'];
+$applied = $result['applied'];
+$initialItems = $result['items'];
+$initialTotal = (int)$result['total'];
+$initialTotalPages = (int)$result['totalPages'];
+$savedWishIds = gwGetWishlistProductIds($pdo);
 
-$prodRows = $pdo->query('
-    SELECT p.*, c.slug AS cat_slug, c.name_en AS cat_en, c.name_ar AS cat_ar,
-           (SELECT pm.src FROM product_media pm WHERE pm.product_id = p.id AND pm.media_type = "img" ORDER BY pm.sort_order ASC, pm.id ASC LIMIT 1) AS main_img
-    FROM products p
-    JOIN categories c ON c.id = p.category_id
-    WHERE p.is_active = 1
-    ORDER BY p.id ASC
-')->fetchAll();
-
-$swatchesByProd = [];
-if ($prodRows) {
-    $pids = array_map(static fn($r) => (int)$r['id'], $prodRows);
-    $inClause = implode(',', array_fill(0, count($pids), '?'));
-    $swStmt = $pdo->prepare("SELECT product_id, swatch_hex FROM product_colorways WHERE product_id IN ($inClause) ORDER BY sort_order ASC, id ASC");
-    $swStmt->execute($pids);
-    foreach ($swStmt->fetchAll() as $sw) {
-        $swatchesByProd[(int)$sw['product_id']][] = (string)$sw['swatch_hex'];
-    }
-}
-
-$maxCatalogPrice = 900;
-$catalogItems = [];
-foreach ($prodRows as $p) {
-    $pid = (int)$p['id'];
-    $price = (int)round((float)$p['base_price']);
-    if ($price > $maxCatalogPrice) {
-        $maxCatalogPrice = $price;
-    }
-    $oldPrice = !empty($p['old_price']) ? (int)round((float)$p['old_price']) : null;
-    $roomsRaw = array_filter(array_map('trim', explode(',', (string)($p['rooms'] ?? ''))));
-    $mainSrc = (string)($p['main_img'] ?: $p['detail_img']);
-    $altSrc = (string)($p['alt_img'] ?: $mainSrc);
-    $swList = $swatchesByProd[$pid] ?? [];
-    if (!$swList) {
-        $swList = ['#6A5F4E', '#B7B2A6', '#1E1E1C'];
-    }
-
-    $catalogItems[] = [
-        'id' => $pid,
-        'slug' => (string)$p['slug'],
-        'url' => 'product.php?slug=' . rawurlencode((string)$p['slug']) . '&id=' . $pid,
-        'nameEn' => (string)$p['name_en'],
-        'nameAr' => (string)$p['name_ar'],
-        'cat' => (string)$p['cat_slug'],
-        'catEn' => (string)$p['cat_en'],
-        'catAr' => (string)$p['cat_ar'],
-        'rooms' => array_values($roomsRaw),
-        'color' => (string)($p['color_key'] ?? ''),
-        'price' => $price,
-        'oldPrice' => $oldPrice,
-        'discount' => (int)($p['discount_pct'] ?? 0),
-        'isNew' => !empty($p['is_new']),
-        'img' => imgUrl($mainSrc, 800),
-        'thumb' => imgUrl($mainSrc, 160),
-        'qvImg' => imgUrl($mainSrc, 1000),
-        'alt' => imgUrl($altSrc, 800),
-        'swatches' => $swList,
-        'descEn' => (string)$p['short_desc_en'],
-        'descAr' => (string)$p['short_desc_ar'],
-    ];
-}
-
-$minPriceSlider = 500;
-$maxPriceSlider = max(900, (int)(ceil($maxCatalogPrice / 50) * 50));
+$bootPayload = [
+    'endpoint' => gwUrl('pages/search.php'),
+    'checkoutUrl' => gwUrl('pages/checkout.php'),
+    'initial' => $result,
+    'bounds' => [
+        'minPrice' => $minPriceSlider,
+        'maxPrice' => $maxPriceSlider,
+        'totalCatalog' => (int)$facets['totalCatalog'],
+    ],
+    'perPage' => $defaultPerPage,
+    'initialCartCount' => $initialCartCount,
+];
 ?>
 <!doctype html>
 <html lang="en" dir="ltr">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Search — Gray Walls Custom 3D Wallpaper</title>
-<meta name="description" content="Search Gray Walls custom 3D wallpaper catalog by design, colour, room, or motif.">
-<link rel="icon" href="logo/gray-walls-G-charcoal.png">
+<title><?= $applied['q'] !== '' ? ('Search: ' . e($applied['q']) . ' — ') : 'Search — ' ?>Gray Walls Custom 3D Wallpaper</title>
+<meta name="description" content="Search Gray Walls custom 3D wallpaper catalog by design, colour, material, room, or motif.">
+<link rel="icon" href="<?= e(gwUrl('logo/gray-walls-G-charcoal.png')) ?>">
 <script src="https://cdn.tailwindcss.com"></script>
 <script>
 tailwind.config={theme:{extend:{colors:{charcoal:'#1E1E1C',umber:'#6A5F4E',taupe:'#8A8479',greige:'#B7B2A6',linen:'#E8E5DF',cream:'#F7F5F0',bronze:'#765338',lightbronze:'#C19A6B',ink:'#2B2A28'},fontFamily:{serif:['TM Serif','Georgia','serif'],sans:['TM Sans','Helvetica Neue','Arial','sans-serif']},letterSpacing:{label:'.2em'}}}}
 </script>
 <style>
-@font-face{font-family:'TM Serif';src:url('fonts/thmanyahserifdisplay-Regular.woff2') format('woff2');font-weight:400;font-display:swap}
-@font-face{font-family:'TM Serif';src:url('fonts/thmanyahserifdisplay-Medium.woff2') format('woff2');font-weight:500;font-display:swap}
-@font-face{font-family:'TM Serif';src:url('fonts/thmanyahserifdisplay-Bold.woff2') format('woff2');font-weight:700;font-display:swap}
-@font-face{font-family:'TM Sans';src:url('fonts/thmanyahsans-Regular.woff2') format('woff2');font-weight:400;font-display:swap}
-@font-face{font-family:'TM Sans';src:url('fonts/thmanyahsans-Medium.woff2') format('woff2');font-weight:500;font-display:swap}
-@font-face{font-family:'TM Sans';src:url('fonts/thmanyahsans-Bold.woff2') format('woff2');font-weight:700;font-display:swap}
+@font-face{font-family:'TM Serif';src:url('<?= e(gwUrl('fonts/thmanyahserifdisplay-Regular.woff2')) ?>') format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:'TM Serif';src:url('<?= e(gwUrl('fonts/thmanyahserifdisplay-Medium.woff2')) ?>') format('woff2');font-weight:500;font-display:swap}
+@font-face{font-family:'TM Serif';src:url('<?= e(gwUrl('fonts/thmanyahserifdisplay-Bold.woff2')) ?>') format('woff2');font-weight:700;font-display:swap}
+@font-face{font-family:'TM Sans';src:url('<?= e(gwUrl('fonts/thmanyahsans-Regular.woff2')) ?>') format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:'TM Sans';src:url('<?= e(gwUrl('fonts/thmanyahsans-Medium.woff2')) ?>') format('woff2');font-weight:500;font-display:swap}
+@font-face{font-family:'TM Sans';src:url('<?= e(gwUrl('fonts/thmanyahsans-Bold.woff2')) ?>') format('woff2');font-weight:700;font-display:swap}
 html{scroll-behavior:smooth}
 html,body{overflow-x:clip;max-width:100%;background:#FFFFFF}
 body{line-height:1.65;color:#1E1E1C}
@@ -181,8 +141,8 @@ img{display:block;max-width:100%}
 
 .gw-eyebrow{font-size:11px;letter-spacing:.24em;text-transform:uppercase;color:#765338;margin-bottom:10px;font-weight:500}
 
-.gw-overlay{position:fixed;inset:0;z-index:40;background:rgba(244,240,233,.74);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);opacity:0;visibility:hidden;transition:opacity .28s ease,visibility .28s ease}
-.gw-overlay.open{opacity:1;visibility:visible}
+.gw-overlay{position:fixed;inset:0;z-index:40;background:rgba(244,240,233,.74);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .28s ease,visibility .28s ease}
+.gw-overlay.open{opacity:1;visibility:visible;pointer-events:auto}
 
 .gw-search-wrap{position:relative;z-index:45;max-width:720px;margin:0 auto}
 .gw-search-bar{display:flex;align-items:center;gap:12px;background:#F7F5F0;border:1px solid #E8E5DF;border-radius:2px;padding:14px 18px;transition:background .22s,border-color .22s}
@@ -193,8 +153,8 @@ img{display:block;max-width:100%}
 [dir="rtl"] .gw-clear-text{letter-spacing:0;text-transform:none}
 .gw-clear-text:hover{color:#1E1E1C}
 
-.gw-dropdown{position:absolute;top:calc(100% + 10px);inset-inline:0;background:#FFFFFF;border:1px solid #E8E5DF;border-radius:2px;opacity:0;visibility:hidden;transform:translateY(-8px);transition:opacity .26s ease,transform .26s cubic-bezier(.22,1,.36,1),visibility .26s ease;overflow:hidden}
-.gw-dropdown.open{opacity:1;visibility:visible;transform:none}
+.gw-dropdown{position:absolute;top:calc(100% + 10px);inset-inline:0;background:#FFFFFF;border:1px solid #E8E5DF;border-radius:2px;opacity:0;visibility:hidden;pointer-events:none;transform:translateY(-8px);transition:opacity .26s ease,transform .26s cubic-bezier(.22,1,.36,1),visibility .26s ease;overflow:hidden;box-shadow:0 16px 40px rgba(30,30,28,.1)}
+.gw-dropdown.open{opacity:1;visibility:visible;pointer-events:auto;transform:none}
 .gw-dd-list{max-height:390px;overflow-y:auto}
 .gw-dd-item{display:flex;align-items:center;gap:16px;padding:13px 20px;border-bottom:1px solid #F2EFEA;transition:background .16s;text-decoration:none;color:inherit}
 .gw-dd-item:last-child{border-bottom:0}
@@ -224,7 +184,7 @@ img{display:block;max-width:100%}
 .gw-acc-inner{overflow:hidden}
 .gw-acc-body{padding:2px 0 16px}
 
-.gw-opt-row{display:flex;align-items:center;justify-content:space-between;width:100%;padding:8px 2px;font-size:13.5px;color:#6A5F4E;background:transparent;text-align:start;cursor:pointer;transition:color .18s}
+.gw-opt-row{display:flex;align-items:center;justify-content:space-between;width:100%;padding:8px 2px;font-size:13.5px;color:#6A5F4E;background:transparent;text-align:start;cursor:pointer;transition:color .18s;gap:8px}
 .gw-opt-row:hover{color:#1E1E1C}
 .gw-opt-row.on{color:#1E1E1C;font-weight:500}
 .gw-opt-check{width:16px;height:16px;border-radius:50%;border:1px solid #CFCAC0;display:inline-flex;align-items:center;justify-content:center;flex:none;transition:all .2s}
@@ -251,21 +211,14 @@ img{display:block;max-width:100%}
 
 .gw-range{-webkit-appearance:none;appearance:none;width:100%;height:2px;background:#E2DFD9;border-radius:99px;outline:none}
 .gw-range::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:16px;height:16px;border-radius:50%;background:#1E1E1C;border:3px solid #FFFFFF;outline:1px solid #1E1E1C;cursor:pointer}
+.gw-price-in{width:100%;border:1px solid #E2DFD9;border-radius:2px;padding:6px 8px;font-size:12.5px;color:#1E1E1C;background:#FFFFFF;outline:none;transition:border-color .2s}
+.gw-price-in:focus{border-color:#1E1E1C}
 
-.gw-ph{width:100%;height:100%;object-fit:cover;background:#EFECE6;transition:transform 1.1s cubic-bezier(.2,.7,.2,1)}
-.gw-zoom:hover .gw-ph{transform:scale(1.045)}
-.gw-alt{position:absolute;inset:0;opacity:0;transition:opacity .55s ease}
-.gw-zoom:hover .gw-alt{opacity:1}
-.gw-badge{position:absolute;top:0;inset-inline-end:8%;width:48px;height:70px;background:#1E1E1C;color:#FFFFFF;font-family:'TM Serif',Georgia,serif;font-size:16px;display:flex;align-items:center;justify-content:center;padding-bottom:10px;border-radius:0 0 999px 999px;z-index:3}
-.gw-new{position:absolute;top:12px;inset-inline-start:12px;background:#FFFFFF;color:#1E1E1C;font-size:10px;letter-spacing:.16em;text-transform:uppercase;padding:4px 10px;border-radius:1px;z-index:3;font-weight:500}
-[dir="rtl"] .gw-new{letter-spacing:0;text-transform:none}
-.gw-actions{position:absolute;bottom:14px;inset-inline-end:14px;display:flex;gap:8px;z-index:3}
-.gw-act-btn{width:42px;height:42px;border-radius:50%;background:#FFFFFF;color:#1E1E1C;display:flex;align-items:center;justify-content:center;border:1px solid #E8E5DF;transition:transform .25s,background .2s,color .2s,border-color .2s;cursor:pointer}
-.gw-act-btn:hover{background:#1E1E1C;color:#FFFFFF;border-color:#1E1E1C;transform:scale(1.06)}
-.gw-act-btn svg{width:18px;height:18px}
-@media (hover:hover){.gw-actions{opacity:0;transform:translateY(8px);transition:opacity .28s,transform .28s}.gw-zoom:hover .gw-actions,.gw-zoom:focus-within .gw-actions{opacity:1;transform:none}}
-.gw-sw{display:inline-flex;gap:5px;margin-inline-start:8px;vertical-align:middle}
-.gw-sw i{width:10px;height:10px;border-radius:50%;border:1px solid rgba(0,0,0,.16)}
+.gw-grid-loading{opacity:.48;pointer-events:none;transition:opacity .18s ease}
+.gw-page-btn{min-width:40px;height:40px;padding:0 13px;display:inline-flex;align-items:center;justify-content:center;border:1px solid #E8E5DF;border-radius:2px;background:#FFFFFF;color:#1E1E1C;font-size:13px;font-weight:500;cursor:pointer;transition:all .18s}
+.gw-page-btn:hover:not(:disabled){border-color:#1E1E1C;background:#F7F5F0}
+.gw-page-btn.is-active{background:#1E1E1C;border-color:#1E1E1C;color:#FFFFFF}
+.gw-page-btn:disabled{opacity:.4;cursor:not-allowed}
 
 .gw-sheet-bg,.gw-sheet-head,.gw-sheet-foot{display:none}
 @media (max-width:1023px){
@@ -298,7 +251,12 @@ img{display:block;max-width:100%}
 [dir="rtl"] .gw-toast.show{transform:translate(50%,0)}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
 </style>
-<?php require_once __DIR__ . "/../includes/tracking/Tracking.php"; require_once __DIR__ . "/../includes/components/product-card.php"; GrayWallsTracking::init($pdo); echo GrayWallsTracking::renderHeadScripts("../"); gwRenderProductCardJsHelper(); ?>
+<?php
+require_once __DIR__ . "/../includes/tracking/Tracking.php";
+GrayWallsTracking::init($pdo);
+echo GrayWallsTracking::renderHeadScripts(gwBasePath());
+gwRenderProductCardJsHelper();
+?>
 </head>
 <body class="bg-white text-charcoal font-sans antialiased">
 <?php echo GrayWallsTracking::renderBodyNoScript(); require __DIR__ . "/../includes/navbar.php"; ?>
@@ -309,9 +267,9 @@ img{display:block;max-width:100%}
 
   <section class="max-w-[1520px] mx-auto px-5 pt-10 pb-9">
     <nav class="text-xs text-taupe mb-6 flex items-center justify-center gap-2" aria-label="Breadcrumb">
-      <a href="../index.php" class="hover:text-charcoal transition-colors" data-ar="الرئيسية">Home</a>
+      <a href="<?= e(gwUrl('index.php')) ?>" class="hover:text-charcoal transition-colors" data-ar="الرئيسية">Home</a>
       <span>/</span>
-      <a href="products.php" class="hover:text-charcoal transition-colors" data-ar="المنتجات">Products</a>
+      <a href="<?= e(gwUrl('pages/products.php')) ?>" class="hover:text-charcoal transition-colors" data-ar="المنتجات">Products</a>
       <span>/</span>
       <span class="text-charcoal font-medium" data-ar="البحث">Search</span>
     </nav>
@@ -322,11 +280,11 @@ img{display:block;max-width:100%}
     </div>
 
     <div id="gwSearchWrap" class="gw-search-wrap">
-      <div class="gw-search-bar">
+      <form id="gwSearchPageForm" action="<?= e(gwUrl('pages/search.php')) ?>" method="get" class="gw-search-bar">
         <svg class="w-5 h-5 text-umber shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
-        <input id="gwSearchInput" type="search" autocomplete="off" placeholder="Search for a wallpaper..." data-ar-ph="ابحث عن ورق حائط..." class="gw-search-input">
-        <button type="button" id="gwClearSearch" class="gw-clear-text hidden" data-ar="مسح البحث">Clear Search</button>
-      </div>
+        <input id="gwSearchInput" name="q" type="search" autocomplete="off" value="<?= e((string)$applied['q']) ?>" placeholder="Search for a wallpaper..." data-ar-ph="ابحث عن ورق حائط..." class="gw-search-input">
+        <button type="button" id="gwClearSearch" class="gw-clear-text<?= $applied['q'] === '' ? ' hidden' : '' ?>" data-ar="مسح البحث">Clear Search</button>
+      </form>
 
       <div id="gwDropdown" class="gw-dropdown" role="listbox" aria-label="Search suggestions">
         <div class="px-5 pt-4 pb-2.5 border-b border-linen flex items-center justify-between">
@@ -343,10 +301,12 @@ img{display:block;max-width:100%}
       <div class="flex items-center gap-4">
         <button type="button" id="gwToggleFilter" class="gw-toggle-btn">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="10" cy="18" r="2" fill="currentColor"/></svg>
-          <span id="gwToggleLabel">Hide Filter & Sort</span>
+          <span id="gwToggleLabel">Hide Filter &amp; Sort</span>
           <b id="gwFilterBadge" class="hidden bg-bronze text-white text-[10px] min-w-[18px] h-[18px] rounded-full inline-flex items-center justify-center px-1">0</b>
         </button>
-        <p class="text-sm text-taupe" id="gwResultSummary"></p>
+        <p class="text-sm text-taupe" id="gwResultSummary">
+          <b class="text-charcoal font-medium"><?= $initialTotal ?></b> <?= $applied['q'] !== '' ? ('results for "' . e($applied['q']) . '"') : 'results' ?>
+        </p>
       </div>
 
       <div class="hidden xl:flex items-center gap-1" id="gwGridToggle">
@@ -369,7 +329,7 @@ img{display:block;max-width:100%}
         <div class="gw-sheet-head">
           <span class="gw-sheet-handle"></span>
           <div class="flex items-center justify-between">
-            <h2 class="font-serif text-2xl font-medium" data-ar="التصفية والترتيب">Filter & Sort</h2>
+            <h2 class="font-serif text-2xl font-medium" data-ar="التصفية والترتيب">Filter &amp; Sort</h2>
             <button type="button" id="gwSheetClose" class="w-9 h-9 rounded-full border border-linen flex items-center justify-center text-xl hover:border-charcoal transition-colors" aria-label="Close">×</button>
           </div>
         </div>
@@ -382,11 +342,28 @@ img{display:block;max-width:100%}
               <svg class="gw-acc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>
             </button>
             <div class="gw-acc-panel"><div class="gw-acc-inner"><div class="gw-acc-body" id="gwSortList">
-              <button type="button" class="gw-opt-row on" data-sort="featured"><span data-ar="الأكثر صلة">Relevance</span><span class="gw-opt-check"></span></button>
-              <button type="button" class="gw-opt-row" data-sort="price-asc"><span data-ar="السعر: من الأقل للأعلى">Price: Low to High</span><span class="gw-opt-check"></span></button>
-              <button type="button" class="gw-opt-row" data-sort="price-desc"><span data-ar="السعر: من الأعلى للأقل">Price: High to Low</span><span class="gw-opt-check"></span></button>
-              <button type="button" class="gw-opt-row" data-sort="discount"><span data-ar="أكبر خصم">Biggest Discount</span><span class="gw-opt-check"></span></button>
-              <button type="button" class="gw-opt-row" data-sort="newest"><span data-ar="الأحدث">Newest</span><span class="gw-opt-check"></span></button>
+              <button type="button" class="gw-opt-row<?= $applied['sort'] === 'featured' || $applied['sort'] === 'relevance' ? ' on' : '' ?>" data-sort="featured"><span data-ar="الأكثر صلة">Relevance</span><span class="gw-opt-check"></span></button>
+              <button type="button" class="gw-opt-row<?= $applied['sort'] === 'price-asc' ? ' on' : '' ?>" data-sort="price-asc"><span data-ar="السعر: من الأقل للأعلى">Price: Low to High</span><span class="gw-opt-check"></span></button>
+              <button type="button" class="gw-opt-row<?= $applied['sort'] === 'price-desc' ? ' on' : '' ?>" data-sort="price-desc"><span data-ar="السعر: من الأعلى للأقل">Price: High to Low</span><span class="gw-opt-check"></span></button>
+              <button type="button" class="gw-opt-row<?= $applied['sort'] === 'discount' ? ' on' : '' ?>" data-sort="discount"><span data-ar="أكبر خصم">Biggest Discount</span><span class="gw-opt-check"></span></button>
+              <button type="button" class="gw-opt-row<?= $applied['sort'] === 'newest' ? ' on' : '' ?>" data-sort="newest"><span data-ar="الأحدث">Newest</span><span class="gw-opt-check"></span></button>
+            </div></div></div>
+          </div>
+
+          <div class="gw-acc-item open">
+            <button type="button" class="gw-acc-btn" data-acc>
+              <span data-ar="التصنيف والنمط">Motif &amp; Style</span>
+              <span class="gw-acc-meta" id="gwMetaCat"></span>
+              <svg class="gw-acc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>
+            </button>
+            <div class="gw-acc-panel"><div class="gw-acc-inner"><div class="gw-acc-body" id="gwCatFilter">
+              <button type="button" class="gw-opt-row<?= empty($applied['categories']) ? ' on' : '' ?>" data-cat="all"><span data-ar="جميع التصاميم">All Motifs</span><span class="gw-opt-check"></span></button>
+              <?php foreach ($searchCategories as $cr): ?>
+                <button type="button" class="gw-opt-row<?= in_array(strtolower((string)$cr['slug']), $applied['categories'], true) ? ' on' : '' ?>" data-cat="<?= e((string)$cr['slug']) ?>">
+                  <span class="flex items-center gap-1.5"><span data-ar="<?= e((string)$cr['name_ar']) ?>"><?= e((string)$cr['name_en']) ?></span><small class="text-[11px] text-taupe">(<?= (int)$cr['prod_count'] ?>)</small></span>
+                  <span class="gw-opt-check"></span>
+                </button>
+              <?php endforeach; ?>
             </div></div></div>
           </div>
 
@@ -398,15 +375,33 @@ img{display:block;max-width:100%}
             </button>
             <div class="gw-acc-panel"><div class="gw-acc-inner"><div class="gw-acc-body">
               <div class="gw-color-list" id="gwColorFilter">
-                <button type="button" class="gw-color-btn" data-color="green"><span class="gw-color-label"><span class="gw-color-swatch" style="background:#3E5A44"></span><span class="gw-color-name" data-ar="أخضر">Green</span></span><span class="gw-opt-check"></span></button>
-                <button type="button" class="gw-color-btn" data-color="sand"><span class="gw-color-label"><span class="gw-color-swatch" style="background:#D8C3A5"></span><span class="gw-color-name" data-ar="رملي">Sand</span></span><span class="gw-opt-check"></span></button>
-                <button type="button" class="gw-color-btn" data-color="bronze"><span class="gw-color-label"><span class="gw-color-swatch" style="background:#9A6B46"></span><span class="gw-color-name" data-ar="برونزي">Bronze</span></span><span class="gw-opt-check"></span></button>
-                <button type="button" class="gw-color-btn" data-color="charcoal"><span class="gw-color-label"><span class="gw-color-swatch" style="background:#2B2A28"></span><span class="gw-color-name" data-ar="فحمي">Charcoal</span></span><span class="gw-opt-check"></span></button>
-                <button type="button" class="gw-color-btn" data-color="blush"><span class="gw-color-label"><span class="gw-color-swatch" style="background:#E6C2B5"></span><span class="gw-color-name" data-ar="وردي">Blush</span></span><span class="gw-opt-check"></span></button>
-                <button type="button" class="gw-color-btn" data-color="blue"><span class="gw-color-label"><span class="gw-color-swatch" style="background:#7A93A1"></span><span class="gw-color-name" data-ar="أزرق">Blue</span></span><span class="gw-opt-check"></span></button>
+                <button type="button" class="gw-color-btn<?= in_array('green', $applied['colors'], true) ? ' on' : '' ?>" data-color="green"><span class="gw-color-label"><span class="gw-color-swatch" style="background:#3E5A44"></span><span class="gw-color-name" data-ar="أخضر">Green</span></span><span class="gw-opt-check"></span></button>
+                <button type="button" class="gw-color-btn<?= in_array('sand', $applied['colors'], true) ? ' on' : '' ?>" data-color="sand"><span class="gw-color-label"><span class="gw-color-swatch" style="background:#D8C3A5"></span><span class="gw-color-name" data-ar="رملي">Sand</span></span><span class="gw-opt-check"></span></button>
+                <button type="button" class="gw-color-btn<?= in_array('bronze', $applied['colors'], true) ? ' on' : '' ?>" data-color="bronze"><span class="gw-color-label"><span class="gw-color-swatch" style="background:#9A6B46"></span><span class="gw-color-name" data-ar="برونزي">Bronze</span></span><span class="gw-opt-check"></span></button>
+                <button type="button" class="gw-color-btn<?= in_array('charcoal', $applied['colors'], true) ? ' on' : '' ?>" data-color="charcoal"><span class="gw-color-label"><span class="gw-color-swatch" style="background:#2B2A28"></span><span class="gw-color-name" data-ar="فحمي">Charcoal</span></span><span class="gw-opt-check"></span></button>
+                <button type="button" class="gw-color-btn<?= in_array('blush', $applied['colors'], true) ? ' on' : '' ?>" data-color="blush"><span class="gw-color-label"><span class="gw-color-swatch" style="background:#E6C2B5"></span><span class="gw-color-name" data-ar="وردي">Blush</span></span><span class="gw-opt-check"></span></button>
+                <button type="button" class="gw-color-btn<?= in_array('blue', $applied['colors'], true) ? ' on' : '' ?>" data-color="blue"><span class="gw-color-label"><span class="gw-color-swatch" style="background:#7A93A1"></span><span class="gw-color-name" data-ar="أزرق">Blue</span></span><span class="gw-opt-check"></span></button>
               </div>
             </div></div></div>
           </div>
+
+          <?php if (!empty($materials)): ?>
+          <div class="gw-acc-item">
+            <button type="button" class="gw-acc-btn" data-acc>
+              <span data-ar="الخامة">Material</span>
+              <span class="gw-acc-meta" id="gwMetaMat"></span>
+              <svg class="gw-acc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>
+            </button>
+            <div class="gw-acc-panel"><div class="gw-acc-inner"><div class="gw-acc-body" id="gwMatFilter">
+              <?php foreach ($materials as $mat): ?>
+                <button type="button" class="gw-opt-row<?= in_array(strtolower((string)$mat['code']), $applied['materials'], true) ? ' on' : '' ?>" data-mat="<?= e(strtolower((string)$mat['code'])) ?>">
+                  <span class="flex items-center gap-1.5"><span class="gw-mat-name" data-ar="<?= e((string)$mat['name_ar']) ?>"><?= e((string)$mat['name_en']) ?></span><small class="text-[11px] text-taupe" dir="ltr"><?= (int)round((float)$mat['price_per_m2']) ?> EGP</small></span>
+                  <span class="gw-opt-check"></span>
+                </button>
+              <?php endforeach; ?>
+            </div></div></div>
+          </div>
+          <?php endif; ?>
 
           <div class="gw-acc-item">
             <button type="button" class="gw-acc-btn" data-acc>
@@ -415,55 +410,52 @@ img{display:block;max-width:100%}
               <svg class="gw-acc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>
             </button>
             <div class="gw-acc-panel"><div class="gw-acc-inner"><div class="gw-acc-body" id="gwRoomFilter">
-              <button type="button" class="gw-opt-row" data-room="living"><span data-ar="غرفة المعيشة">Living Room</span><span class="gw-opt-check"></span></button>
-              <button type="button" class="gw-opt-row" data-room="bedroom"><span data-ar="غرفة النوم">Bedroom</span><span class="gw-opt-check"></span></button>
-              <button type="button" class="gw-opt-row" data-room="kids"><span data-ar="غرفة الأطفال">Kids Room</span><span class="gw-opt-check"></span></button>
-              <button type="button" class="gw-opt-row" data-room="commercial"><span data-ar="فنادق ومكاتب">Hotels & Offices</span><span class="gw-opt-check"></span></button>
+              <button type="button" class="gw-opt-row<?= in_array('living', $applied['rooms'], true) ? ' on' : '' ?>" data-room="living"><span data-ar="غرفة المعيشة">Living Room</span><span class="gw-opt-check"></span></button>
+              <button type="button" class="gw-opt-row<?= in_array('bedroom', $applied['rooms'], true) ? ' on' : '' ?>" data-room="bedroom"><span data-ar="غرفة النوم">Bedroom</span><span class="gw-opt-check"></span></button>
+              <button type="button" class="gw-opt-row<?= in_array('kids', $applied['rooms'], true) ? ' on' : '' ?>" data-room="kids"><span data-ar="غرفة الأطفال">Kids Room</span><span class="gw-opt-check"></span></button>
+              <button type="button" class="gw-opt-row<?= in_array('commercial', $applied['rooms'], true) ? ' on' : '' ?>" data-room="commercial"><span data-ar="فنادق ومكاتب">Hotels &amp; Offices</span><span class="gw-opt-check"></span></button>
             </div></div></div>
           </div>
 
           <div class="gw-acc-item">
             <button type="button" class="gw-acc-btn" data-acc>
-              <span data-ar="التصنيف والنمط">Motif & Style</span>
-              <span class="gw-acc-meta" id="gwMetaCat"></span>
-              <svg class="gw-acc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>
-            </button>
-            <div class="gw-acc-panel"><div class="gw-acc-inner"><div class="gw-acc-body" id="gwCatFilter">
-              <button type="button" class="gw-opt-row on" data-cat="all"><span data-ar="جميع التصاميم">All Motifs</span><span class="gw-opt-check"></span></button>
-              <?php foreach ($catRows as $cr): ?>
-                <button type="button" class="gw-opt-row" data-cat="<?= e((string)$cr['slug']) ?>"><span data-ar="<?= e((string)$cr['name_ar']) ?>"><?= e((string)$cr['name_en']) ?></span><span class="gw-opt-check"></span></button>
-              <?php endforeach; ?>
-            </div></div></div>
-          </div>
-
-          <div class="gw-acc-item">
-            <button type="button" class="gw-acc-btn" data-acc>
-              <span data-ar="العروض والحالة">Offers & Status</span>
+              <span data-ar="العروض والحالة">Offers &amp; Status</span>
               <svg class="gw-acc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>
             </button>
             <div class="gw-acc-panel"><div class="gw-acc-inner"><div class="gw-acc-body">
               <label class="gw-toggle-row">
                 <span data-ar="خصومات الموسم">Season Offer</span>
-                <span class="gw-switch"><input id="gwFilterSale" type="checkbox"><span></span></span>
+                <span class="gw-switch"><input id="gwFilterSale" type="checkbox"<?= !empty($applied['sale']) ? ' checked' : '' ?>><span></span></span>
               </label>
               <label class="gw-toggle-row">
                 <span data-ar="وصل حديثاً">New Arrivals</span>
-                <span class="gw-switch"><input id="gwFilterNew" type="checkbox"><span></span></span>
+                <span class="gw-switch"><input id="gwFilterNew" type="checkbox"<?= !empty($applied['new']) ? ' checked' : '' ?>><span></span></span>
               </label>
             </div></div></div>
           </div>
 
-          <div class="gw-acc-item">
+          <div class="gw-acc-item open">
             <button type="button" class="gw-acc-btn" data-acc>
               <span data-ar="السعر للمتر المربع">Price / m²</span>
+              <span class="gw-acc-meta" id="gwMetaPrice"></span>
               <svg class="gw-acc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>
             </button>
             <div class="gw-acc-panel"><div class="gw-acc-inner"><div class="gw-acc-body">
-              <div class="flex items-center justify-between text-xs text-taupe mb-3">
-                <span data-ar="الحد الأقصى">Max price</span>
-                <b class="font-serif text-base text-charcoal" dir="ltr"><span id="gwPriceLabel"><?= $maxPriceSlider ?></span> <span class="text-xs font-sans text-taupe" data-ar="جنيه">EGP</span></b>
+              <div class="grid grid-cols-2 gap-2.5 mb-3" dir="ltr">
+                <div>
+                  <label for="gwMinPriceInput" class="block text-[11px] text-taupe mb-1" data-ar="الحد الأدنى">Min (EGP)</label>
+                  <input id="gwMinPriceInput" type="number" min="<?= $minPriceSlider ?>" max="<?= $maxPriceSlider ?>" step="10" value="<?= (int)$applied['minPrice'] ?>" class="gw-price-in">
+                </div>
+                <div>
+                  <label for="gwMaxPriceInput" class="block text-[11px] text-taupe mb-1" data-ar="الحد الأقصى">Max (EGP)</label>
+                  <input id="gwMaxPriceInput" type="number" min="<?= $minPriceSlider ?>" max="<?= $maxPriceSlider ?>" step="10" value="<?= (int)$applied['maxPrice'] ?>" class="gw-price-in">
+                </div>
               </div>
-              <input id="gwPriceRange" type="range" min="<?= $minPriceSlider ?>" max="<?= $maxPriceSlider ?>" step="10" value="<?= $maxPriceSlider ?>" class="gw-range" dir="ltr">
+              <div class="flex items-center justify-between text-xs text-taupe mb-2">
+                <span data-ar="الحد الأقصى">Max price</span>
+                <b class="font-serif text-base text-charcoal" dir="ltr"><span id="gwPriceLabel"><?= (int)$applied['maxPrice'] ?></span> <span class="text-xs font-sans text-taupe" data-ar="جنيه">EGP</span></b>
+              </div>
+              <input id="gwPriceRange" type="range" min="<?= $minPriceSlider ?>" max="<?= $maxPriceSlider ?>" step="10" value="<?= (int)$applied['maxPrice'] ?>" class="gw-range" dir="ltr">
               <div class="flex justify-between text-[11px] text-taupe mt-2.5" dir="ltr">
                 <span><?= $minPriceSlider ?></span>
                 <span><?= (int)round(($minPriceSlider + $maxPriceSlider) / 2) ?></span>
@@ -473,12 +465,12 @@ img{display:block;max-width:100%}
           </div>
 
           <div class="pt-5 hidden lg:block">
-            <button type="button" id="gwDesktopReset" class="gw-track w-full border border-linen text-umber text-xs uppercase tracking-[.14em] py-3 rounded-sm hover:border-charcoal hover:text-charcoal transition-colors" data-ar="إعادة ضبط الكل">Reset All Filters</button>
+            <button type="button" id="gwDesktopReset" class="gw-track w-full border border-linen text-umber text-xs uppercase tracking-[.14em] py-3 rounded-sm hover:border-charcoal hover:text-charcoal transition-colors" data-ar="إعادة ضبط الفلاتر">Reset All Filters</button>
           </div>
         </div>
 
         <div class="gw-sheet-foot">
-          <button type="button" id="gwMobileReset" class="gw-track flex-1 border border-linen text-charcoal text-xs uppercase tracking-[.14em] font-medium py-3.5 rounded-sm" data-ar="مسح الكل">Clear All</button>
+          <button type="button" id="gwMobileReset" class="gw-track flex-1 border border-linen text-charcoal text-xs uppercase tracking-[.14em] font-medium py-3.5 rounded-sm" data-ar="مسح الفلاتر">Clear All</button>
           <button type="button" id="gwMobileApply" class="gw-track flex-1 bg-charcoal text-white text-xs uppercase tracking-[.14em] font-medium py-3.5 rounded-sm hover:bg-bronze transition-colors" data-ar="عرض النتائج">Show Results</button>
         </div>
       </aside>
@@ -486,13 +478,90 @@ img{display:block;max-width:100%}
       <div class="gw-catalog-main">
         <div id="gwActiveChips" class="flex flex-wrap items-center gap-2 mb-5 empty:mb-0"></div>
 
-        <div id="gwProductGrid" class="grid grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-10 sm:gap-x-6 sm:gap-y-12"></div>
-
-        <div id="gwEmptyState" class="hidden py-20 text-center border border-linen bg-cream/40 rounded-sm">
-          <p class="font-serif text-3xl text-charcoal" data-ar="لا توجد تصاميم مطابقة للبحث">No matching murals found</p>
-          <p class="text-umber text-sm mt-2" data-ar="جرّب إزالة بعض الفلاتر أو البحث بكلمة أخرى.">Try clearing some filters or searching with another keyword.</p>
-          <button type="button" id="gwEmptyReset" class="gw-track mt-6 bg-charcoal text-white text-xs uppercase tracking-[.16em] px-7 py-3.5 rounded-sm hover:bg-bronze transition-colors" data-ar="إعادة ضبط الكل">Reset All Filters</button>
+        <div id="gwProductGrid" class="grid grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-10 sm:gap-x-6 sm:gap-y-12">
+          <?php foreach ($initialItems as $p):
+            $isSaved = in_array((int)$p['id'], $savedWishIds, true);
+          ?>
+            <article class="gw-pcard gw-grid-card gw-zoom" data-product-id="<?= (int)$p['id'] ?>">
+              <div class="gw-pcard-media">
+                <a href="<?= e($p['url']) ?>" class="block w-full h-full">
+                  <img class="gw-pcard-img" loading="lazy" src="<?= e($p['img']) ?>" alt="<?= e($p['nameEn']) ?>">
+                  <img class="gw-pcard-alt" loading="lazy" src="<?= e($p['alt']) ?>" alt="">
+                </a>
+                <button type="button" class="gw-pcard-wish<?= $isSaved ? ' is-saved' : '' ?>" data-wish-id="<?= (int)$p['id'] ?>" aria-pressed="<?= $isSaved ? 'true' : 'false' ?>" aria-label="<?= $isSaved ? 'Remove from wishlist' : 'Add to wishlist' ?>">
+                  <svg viewBox="0 0 24 24"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+                </button>
+                <?php if ($p['discount'] > 0): ?>
+                  <span class="gw-pcard-badge"><?= (int)$p['discount'] ?>%</span>
+                <?php elseif ($p['isNew']): ?>
+                  <span class="gw-pcard-new" data-ar="جديد">New</span>
+                <?php endif; ?>
+                <div class="gw-pcard-actions">
+                  <button type="button" class="gw-pcard-buy" data-buy-now="<?= (int)$p['id'] ?>" aria-label="Buy now">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                    <span data-ar="اطلب الآن">Buy Now</span>
+                  </button>
+                  <button type="button" class="gw-pcard-btn" data-qv="<?= (int)$p['id'] ?>" aria-label="Quick preview">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+                  </button>
+                  <button type="button" class="gw-pcard-btn" data-add-id="<?= (int)$p['id'] ?>" data-add="<?= (int)$p['id'] ?>" aria-label="Add to cart">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 016 0v2"/></svg>
+                  </button>
+                </div>
+              </div>
+              <a href="<?= e($p['url']) ?>" class="gw-pcard-body">
+                <span class="gw-pcard-cat" data-ar="<?= e($p['catAr']) ?>"><?= e($p['catEn']) ?></span>
+                <div class="gw-pcard-title-row">
+                  <span class="gw-pcard-title" data-ar="<?= e($p['nameAr']) ?>"><?= e($p['nameEn']) ?></span>
+                  <?php if (!empty($p['swatches'])): ?>
+                    <span class="gw-pcard-sw"><?php foreach ($p['swatches'] as $hex): ?><i style="background:<?= e((string)$hex) ?>"></i><?php endforeach; ?></span>
+                  <?php endif; ?>
+                </div>
+                <div class="gw-pcard-price">
+                  <?php if ($p['oldPrice']): ?>
+                    <b class="gw-pcard-price-sale"><?= (int)$p['price'] ?> <span data-ar="جنيه/م²">EGP/m²</span></b>
+                    <s class="gw-pcard-price-old">(<?= (int)$p['oldPrice'] ?>)</s>
+                  <?php else: ?>
+                    <b class="gw-pcard-price-regular"><?= (int)$p['price'] ?> <span data-ar="جنيه/م²">EGP/m²</span></b>
+                  <?php endif; ?>
+                </div>
+              </a>
+            </article>
+          <?php endforeach; ?>
         </div>
+
+        <?php
+        require_once __DIR__ . '/../includes/components/empty-state.php';
+        gwRenderEmptyState([
+            'id'         => 'gwEmptyState',
+            'hidden'     => !empty($initialItems),
+            'icon'       => 'search',
+            'eyebrow_en' => 'Search Results',
+            'eyebrow_ar' => 'نتائج البحث',
+            'title_en'   => 'No designs found.',
+            'title_ar'   => 'لم يتم العثور على تصاميم.',
+            'desc_en'    => 'Try another keyword or explore our available collections.',
+            'desc_ar'    => 'جرّب كلمة بحث أخرى أو استكشف مجموعاتنا المتاحة.',
+            'primary'    => [
+                'button_id' => 'gwEmptyReset',
+                'label_en'  => 'Reset Filters',
+                'label_ar'  => 'إعادة ضبط الفلاتر',
+            ],
+            'secondary'  => [
+                'button_id' => 'gwEmptyClearQuery',
+                'hidden'    => ($applied['q'] === ''),
+                'label_en'  => 'Clear Search',
+                'label_ar'  => 'مسح البحث',
+            ],
+            'tertiary'   => [
+                'label_en' => 'Explore Collections',
+                'label_ar' => 'تصفح المجموعات',
+                'href'     => gwUrl('pages/categories.php'),
+            ],
+        ]);
+        ?>
+
+        <nav id="gwPagination" class="mt-14 flex flex-wrap items-center justify-center gap-2<?= $initialTotalPages <= 1 ? ' hidden' : '' ?>" aria-label="Pagination"></nav>
       </div>
 
     </div>
@@ -502,7 +571,7 @@ img{display:block;max-width:100%}
     <div class="bg-white border border-linen w-full max-w-4xl grid md:grid-cols-2 overflow-hidden rounded-sm relative">
       <button type="button" id="gwQvClose" class="absolute top-3 end-3 z-10 w-10 h-10 rounded-full bg-white/90 text-charcoal flex items-center justify-center text-2xl hover:bg-charcoal hover:text-white transition-colors" aria-label="Close">×</button>
       <div class="aspect-[4/5] md:aspect-auto bg-cream overflow-hidden">
-        <img id="gwQvImg" src="" alt="" class="w-full h-full object-cover" onerror="this.onerror=null;this.src='assets/wall-art-hires.jpg'">
+        <img id="gwQvImg" src="" alt="" class="w-full h-full object-cover">
       </div>
       <div class="p-7 sm:p-9 flex flex-col justify-between gap-6">
         <div>
@@ -520,7 +589,7 @@ img{display:block;max-width:100%}
           </div>
         </div>
         <div class="flex flex-col sm:flex-row gap-3">
-          <a id="gwQvCustomizeLink" href="product.php" class="gw-track flex-1 text-center bg-charcoal text-white text-xs uppercase tracking-[.15em] font-medium py-4 px-5 rounded-sm hover:bg-bronze transition-colors" data-ar="تخصيص المقاس والطلب">Customize Size</a>
+          <a id="gwQvCustomizeLink" href="<?= e(gwUrl('pages/product.php')) ?>" class="gw-track flex-1 text-center bg-charcoal text-white text-xs uppercase tracking-[.15em] font-medium py-4 px-5 rounded-sm hover:bg-bronze transition-colors" data-ar="تخصيص المقاس والطلب">Customize Size</a>
           <button type="button" id="gwQvAdd" class="gw-track flex-1 border border-charcoal text-charcoal text-xs uppercase tracking-[.15em] font-medium py-4 px-5 rounded-sm hover:bg-charcoal hover:text-white transition-colors" data-ar="أضف للحقيبة">Add to Bag</button>
         </div>
       </div>
@@ -531,61 +600,112 @@ img{display:block;max-width:100%}
 
 </main>
 
+<script id="gwSearchBoot" type="application/json"><?= json_encode($bootPayload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG) ?></script>
+
 <script>
 (function(){
   var $=function(s,c){return(c||document).querySelector(s)};
   var $$=function(s,c){return Array.prototype.slice.call((c||document).querySelectorAll(s))};
 
-  var PRODUCTS=<?= json_encode($catalogItems, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
-  var maxPriceBound=<?= (int)$maxPriceSlider ?>;
-  var initialCartCount=<?= (int)$initialCartCount ?>;
+  var bootEl=document.getElementById('gwSearchBoot');
+  var boot={endpoint:'',checkoutUrl:'checkout.php',initial:{items:[],total:0,page:1,totalPages:1,applied:{}},bounds:{minPrice:250,maxPrice:900},perPage:9,initialCartCount:0};
+  try{
+    if(bootEl&&bootEl.textContent){
+      boot=JSON.parse(bootEl.textContent);
+    }
+  }catch(e){}
+
+  var ENDPOINT=boot.endpoint||window.location.pathname;
+  var MIN_BOUND=Number(boot.bounds&&boot.bounds.minPrice)||0;
+  var MAX_BOUND=Number(boot.bounds&&boot.bounds.maxPrice)||900;
+  var PER_PAGE=Number(boot.perPage)||9;
+  var initRes=boot.initial||{items:[],total:0,page:1,totalPages:1,applied:{}};
+  var initApplied=initRes.applied||{};
 
   var ccInit=document.getElementById('cartCnt');
-  if(ccInit&&initialCartCount>0){ccInit.textContent=initialCartCount}
+  if(ccInit&&boot.initialCartCount>0){ccInit.textContent=boot.initialCartCount}
 
-  var state={query:'',cat:'all',room:null,color:null,saleOnly:false,newOnly:false,maxPrice:maxPriceBound,sort:'featured',cols:3,sidebarOpen:true};
+  var currentItems=Array.isArray(initRes.items)?initRes.items:[];
+  var currentTotal=Number(initRes.total)||0;
+  var currentTotalPages=Number(initRes.totalPages)||1;
+  var reqSeq=0;
+  var suggestSeq=0;
+  var debounceTimer=null;
+
+  var state={
+    query:String(initApplied.q||''),
+    categories:Array.isArray(initApplied.categories)?initApplied.categories.slice():[],
+    materials:Array.isArray(initApplied.materials)?initApplied.materials.slice():[],
+    rooms:Array.isArray(initApplied.rooms)?initApplied.rooms.slice():[],
+    colors:Array.isArray(initApplied.colors)?initApplied.colors.slice():[],
+    saleOnly:!!initApplied.sale,
+    newOnly:!!initApplied.new,
+    minPrice:typeof initApplied.minPrice==='number'?initApplied.minPrice:MIN_BOUND,
+    maxPrice:typeof initApplied.maxPrice==='number'?initApplied.maxPrice:MAX_BOUND,
+    sort:String(initApplied.sort||'featured'),
+    page:Number(initRes.page)||1,
+    cols:3,
+    sidebarOpen:true
+  };
+
   var lang=document.documentElement.lang==='ar'?'ar':'en';
   try{if(localStorage.getItem('gw-lang')==='ar'){lang='ar';document.documentElement.lang='ar';document.documentElement.dir='rtl'}}catch(e){}
 
-  try{
-    var params=new URLSearchParams(window.location.search);
-    if(params.get('q'))state.query=params.get('q');
-    if(params.get('category'))state.cat=params.get('category');
-    if(params.get('color'))state.color=params.get('color');
-    if(params.get('room'))state.room=params.get('room');
-  }catch(e){}
+  var pageRoot=$('#searchPage');
+  if(!pageRoot)return;
 
-  $$('[data-ar]',$('#searchPage')).forEach(function(el){el.setAttribute('data-en',el.innerHTML)});
-  $$('[data-ar-ph]',$('#searchPage')).forEach(function(el){el.setAttribute('data-en-ph',el.getAttribute('placeholder'))});
+  document.addEventListener('error',function(e){
+    var img=e.target;
+    if(img&&img.tagName==='IMG'&&!img.dataset.fbDone&&img.closest('#searchPage')){
+      img.dataset.fbDone='1';
+      img.src='https://images.unsplash.com/photo-1618220179428-22790b461013?auto=format&fit=crop&w=800&q=75';
+    }
+  },true);
+
+  $$('[data-ar]',pageRoot).forEach(function(el){el.setAttribute('data-en',el.innerHTML)});
+  $$('[data-ar-ph]',pageRoot).forEach(function(el){el.setAttribute('data-en-ph',el.getAttribute('placeholder'))});
 
   function isDesktop(){return window.innerWidth>=1024}
 
   function esc(s){
-    var d=document.createElement('div');
-    d.textContent=s;
-    return d.innerHTML;
+    return String(s==null?'':s).replace(/[&<>"']/g,function(m){
+      if(m==='&')return '&amp;';
+      if(m==='<')return '&lt;';
+      if(m==='>')return '&gt;';
+      if(m==='"')return '&quot;';
+      return '&#39;';
+    });
+  }
+
+  function toggleInArray(arr,val){
+    var idx=arr.indexOf(val);
+    if(idx===-1)arr.push(val);
+    else arr.splice(idx,1);
   }
 
   function hl(text,q){
-    if(!q)return esc(text);
-    var lower=text.toLowerCase();
-    var ql=q.toLowerCase();
+    var cleanText=String(text==null?'':text);
+    var cleanQ=String(q||'').trim();
+    if(!cleanQ)return esc(cleanText);
+    var lower=cleanText.toLowerCase();
+    var ql=cleanQ.toLowerCase();
     var idx=lower.indexOf(ql);
-    if(idx===-1)return esc(text);
+    if(idx===-1)return esc(cleanText);
     var out='';
     var pos=0;
     while(idx!==-1){
-      out+=esc(text.slice(pos,idx))+'<mark class="gw-hl">'+esc(text.slice(idx,idx+q.length))+'</mark>';
-      pos=idx+q.length;
+      out+=esc(cleanText.slice(pos,idx))+'<mark class="gw-hl">'+esc(cleanText.slice(idx,idx+cleanQ.length))+'</mark>';
+      pos=idx+cleanQ.length;
       idx=lower.indexOf(ql,pos);
     }
-    out+=esc(text.slice(pos));
+    out+=esc(cleanText.slice(pos));
     return out;
   }
 
   function updateToggleLabel(){
     var ar=lang==='ar';
     var lbl=$('#gwToggleLabel');
+    if(!lbl)return;
     if(!isDesktop()){
       lbl.textContent=ar?'التصفية والترتيب':'Filter & Sort';
     }else{
@@ -595,11 +715,11 @@ img{display:block;max-width:100%}
 
   function applyStaticLang(){
     var ar=lang==='ar';
-    $$('[data-ar]',$('#searchPage')).forEach(function(el){
+    $$('[data-ar]',pageRoot).forEach(function(el){
       var v=el.getAttribute(ar?'data-ar':'data-en');
       if(v!==null)el.innerHTML=v;
     });
-    $$('[data-ar-ph]',$('#searchPage')).forEach(function(el){
+    $$('[data-ar-ph]',pageRoot).forEach(function(el){
       var v=el.getAttribute(ar?'data-ar-ph':'data-en-ph');
       if(v!==null)el.setAttribute('placeholder',v);
     });
@@ -608,6 +728,7 @@ img{display:block;max-width:100%}
 
   function showToast(msg){
     var t=$('#gwToast');
+    if(!t)return;
     t.textContent=msg;
     t.classList.add('show');
     clearTimeout(t._tm);
@@ -617,8 +738,8 @@ img{display:block;max-width:100%}
   function addToCart(product){
     var fd=new FormData();
     fd.append('action','add_to_cart');
-    fd.append('product_id',product.id);
-    fetch(window.location.href,{method:'POST',body:fd})
+    fd.append('product_id',String(product.id));
+    fetch(ENDPOINT,{method:'POST',body:fd})
       .then(function(r){return r.json()})
       .then(function(d){
         if(d&&d.ok){
@@ -627,6 +748,8 @@ img{display:block;max-width:100%}
             cc.textContent=d.cart_count;
             cc.animate([{transform:'scale(1)'},{transform:'scale(1.45)'},{transform:'scale(1)'}],{duration:320});
           }
+          var dc=document.getElementById('gwDrawerCartCount');
+          if(dc)dc.textContent=d.cart_count;
         }
       })
       .catch(function(){});
@@ -634,37 +757,45 @@ img{display:block;max-width:100%}
     showToast(lang==='ar'?'تمت إضافة "'+name+'" إلى الحقيبة':'"'+name+'" added to your bag');
   }
 
-  function matchQuery(p,q){
-    if(!q)return true;
-    var hay=(p.nameEn+' '+p.nameAr+' '+p.catEn+' '+p.catAr+' '+p.descEn+' '+p.descAr).toLowerCase();
-    return hay.indexOf(q.toLowerCase())!==-1;
+  function buildParams(ajaxMode){
+    var params=new URLSearchParams();
+    var qTrim=state.query.trim();
+    if(qTrim)params.set('q',qTrim);
+    if(state.categories.length)params.set('category',state.categories.join(','));
+    if(state.materials.length)params.set('material',state.materials.join(','));
+    if(state.rooms.length)params.set('room',state.rooms.join(','));
+    if(state.colors.length)params.set('color',state.colors.join(','));
+    if(state.saleOnly)params.set('sale','1');
+    if(state.newOnly)params.set('new','1');
+    if(state.minPrice>MIN_BOUND)params.set('min_price',String(state.minPrice));
+    if(state.maxPrice<MAX_BOUND)params.set('max_price',String(state.maxPrice));
+    if(state.sort&&state.sort!=='featured')params.set('sort',state.sort);
+    if(state.page>1)params.set('page',String(state.page));
+    if(ajaxMode){
+      params.set('per_page',String(PER_PAGE));
+      params.set('ajax',ajaxMode);
+    }
+    return params;
   }
 
-  function getFiltered(){
-    var q=state.query.trim();
-    var list=PRODUCTS.filter(function(p){
-      if(state.cat!=='all'&&p.cat!==state.cat)return false;
-      if(state.room&&p.rooms.indexOf(state.room)===-1)return false;
-      if(state.color&&p.color!==state.color)return false;
-      if(state.saleOnly&&!p.discount)return false;
-      if(state.newOnly&&!p.isNew)return false;
-      if(p.price>state.maxPrice)return false;
-      if(!matchQuery(p,q))return false;
-      return true;
-    });
-
-    if(state.sort==='price-asc')list.sort(function(a,b){return a.price-b.price});
-    else if(state.sort==='price-desc')list.sort(function(a,b){return b.price-a.price});
-    else if(state.sort==='discount')list.sort(function(a,b){return b.discount-a.discount||a.price-b.price});
-    else if(state.sort==='newest')list.sort(function(a,b){return(b.isNew?1:0)-(a.isNew?1:0)||b.id-a.id});
-    return list;
+  function syncUrl(push){
+    try{
+      var params=buildParams(null);
+      var qs=params.toString();
+      var nextUrl=window.location.pathname+(qs?'?'+qs:'');
+      if(push&&window.history&&window.history.pushState){
+        window.history.pushState({gwSearch:true},'',nextUrl);
+      }else if(window.history&&window.history.replaceState){
+        window.history.replaceState({gwSearch:true},'',nextUrl);
+      }
+    }catch(e){}
   }
 
   function openSearchOverlay(){
     $('#gwSearchWrap').classList.add('active');
     $('#gwOverlay').classList.add('open');
     if(state.query.trim().length>0){
-      renderDropdown();
+      fetchSuggestions();
       $('#gwDropdown').classList.add('open');
     }else{
       $('#gwDropdown').classList.remove('open');
@@ -677,12 +808,11 @@ img{display:block;max-width:100%}
     $('#gwDropdown').classList.remove('open');
   }
 
-  function renderDropdown(){
+  function renderDropdownItems(matches,totalMatches){
     var ar=lang==='ar';
     var q=state.query.trim();
     var unit=ar?'جنيه/م²':'EGP/m²';
-    var matches=PRODUCTS.filter(function(p){return matchQuery(p,q)});
-    $('#gwDdCount').textContent=matches.length+' '+(ar?'نتيجة':'results');
+    $('#gwDdCount').textContent=totalMatches+' '+(ar?'نتيجة':'results');
 
     if(!matches.length){
       $('#gwDdList').innerHTML='<div class="py-10 px-5 text-center text-sm text-umber">'+(ar?'لا توجد منتجات مطابقة':'No matching murals')+'</div>';
@@ -693,10 +823,10 @@ img{display:block;max-width:100%}
       var name=ar?p.nameAr:p.nameEn;
       var cat=ar?p.catAr:p.catEn;
       var price=p.oldPrice
-        ?'<b class="font-medium text-[#B3261E]">'+p.price+' '+unit+'</b> <s class="text-taupe text-xs ms-1">('+p.oldPrice+')</s>'
-        :'<b class="font-medium text-charcoal">'+p.price+' '+unit+'</b>';
-      return '<a href="'+p.url+'" class="gw-dd-item">'+
-        '<span class="gw-dd-thumb"><img src="'+p.thumb+'" alt="'+esc(name)+'" onerror="this.onerror=null;this.src=\'assets/wall-art-hires.jpg\'"></span>'+
+        ?'<b class="font-medium text-[#B3261E]">'+esc(p.price)+' '+unit+'</b> <s class="text-taupe text-xs ms-1">('+esc(p.oldPrice)+')</s>'
+        :'<b class="font-medium text-charcoal">'+esc(p.price)+' '+unit+'</b>';
+      return '<a href="'+esc(p.url)+'" class="gw-dd-item">'+
+        '<span class="gw-dd-thumb"><img src="'+esc(p.thumb||p.img)+'" alt="'+esc(name)+'"></span>'+
         '<span class="min-w-0 flex-1">'+
           '<span class="gw-track text-[10px] uppercase tracking-[.15em] text-bronze block">'+hl(cat,q)+'</span>'+
           '<span class="block font-serif text-lg text-charcoal truncate">'+hl(name,q)+'</span>'+
@@ -707,169 +837,291 @@ img{display:block;max-width:100%}
     }).join('');
   }
 
+  function fetchSuggestions(){
+    var q=state.query.trim();
+    if(!q){$('#gwDropdown').classList.remove('open');return}
+    var seq=++suggestSeq;
+    fetch(ENDPOINT+'?ajax=suggest&q='+encodeURIComponent(q),{headers:{'Accept':'application/json'}})
+      .then(function(r){return r.json()})
+      .then(function(d){
+        if(seq!==suggestSeq)return;
+        if(d&&d.ok){
+          renderDropdownItems(Array.isArray(d.items)?d.items:[],Number(d.total)||0);
+        }
+      })
+      .catch(function(){});
+  }
+
   function countActiveFilters(){
     var n=0;
-    if(state.cat!=='all')n++;
-    if(state.room)n++;
-    if(state.color)n++;
+    n+=state.categories.length;
+    n+=state.materials.length;
+    n+=state.rooms.length;
+    n+=state.colors.length;
     if(state.saleOnly)n++;
     if(state.newOnly)n++;
-    if(state.maxPrice<maxPriceBound)n++;
+    if(state.minPrice>MIN_BOUND||state.maxPrice<MAX_BOUND)n++;
     return n;
   }
 
   function updateAccMeta(){
     var sortEl=$('#gwSortList [data-sort="'+state.sort+'"] span');
-    $('#gwMetaSort').textContent=state.sort!=='featured'&&sortEl?sortEl.textContent:'';
-    var colEl=state.color?$('#gwColorFilter [data-color="'+state.color+'"] .gw-color-name'):null;
-    $('#gwMetaColor').textContent=colEl?colEl.textContent:'';
-    var roomEl=state.room?$('#gwRoomFilter [data-room="'+state.room+'"] span'):null;
-    $('#gwMetaRoom').textContent=roomEl?roomEl.textContent:'';
-    var catEl=state.cat!=='all'?$('#gwCatFilter [data-cat="'+state.cat+'"] span'):null;
-    $('#gwMetaCat').textContent=catEl?catEl.textContent:'';
+    if($('#gwMetaSort'))$('#gwMetaSort').textContent=state.sort!=='featured'&&sortEl?sortEl.textContent:'';
+    if($('#gwMetaColor'))$('#gwMetaColor').textContent=state.colors.length?String(state.colors.length):'';
+    if($('#gwMetaRoom'))$('#gwMetaRoom').textContent=state.rooms.length?String(state.rooms.length):'';
+    if($('#gwMetaCat'))$('#gwMetaCat').textContent=state.categories.length?String(state.categories.length):'';
+    if($('#gwMetaMat'))$('#gwMetaMat').textContent=state.materials.length?String(state.materials.length):'';
+    if($('#gwMetaPrice'))$('#gwMetaPrice').textContent=(state.minPrice>MIN_BOUND||state.maxPrice<MAX_BOUND)?(state.minPrice+'–'+state.maxPrice):'';
   }
 
   function renderChips(){
     var wrap=$('#gwActiveChips'),ar=lang==='ar',chips=[];
-    if(state.query.trim())chips.push({k:'search',lbl:'"'+state.query.trim()+'"'});
-    if(state.cat!=='all'){
-      var cb=$('#gwCatFilter [data-cat="'+state.cat+'"] span');
-      chips.push({k:'cat',lbl:cb?cb.textContent:state.cat});
+    if(state.query.trim())chips.push({k:'search',v:'1',lbl:'"'+state.query.trim()+'"'});
+    state.categories.forEach(function(slug){
+      var cb=$('#gwCatFilter [data-cat="'+slug+'"] [data-ar]');
+      chips.push({k:'cat',v:slug,lbl:cb?cb.textContent:slug});
+    });
+    state.materials.forEach(function(code){
+      var mb=$('#gwMatFilter [data-mat="'+code+'"] .gw-mat-name');
+      chips.push({k:'mat',v:code,lbl:mb?mb.textContent:code});
+    });
+    state.rooms.forEach(function(rm){
+      var rb=$('#gwRoomFilter [data-room="'+rm+'"] span');
+      chips.push({k:'room',v:rm,lbl:rb?rb.textContent:rm});
+    });
+    state.colors.forEach(function(col){
+      var cl=$('#gwColorFilter [data-color="'+col+'"] .gw-color-name');
+      chips.push({k:'color',v:col,lbl:cl?cl.textContent.trim():col});
+    });
+    if(state.saleOnly)chips.push({k:'sale',v:'1',lbl:ar?'خصومات الموسم':'Season Offer'});
+    if(state.newOnly)chips.push({k:'new',v:'1',lbl:ar?'وصل حديثاً':'New Arrivals'});
+    if(state.minPrice>MIN_BOUND||state.maxPrice<MAX_BOUND){
+      chips.push({k:'price',v:'1',lbl:state.minPrice+' – '+state.maxPrice+(ar?' جنيه':' EGP')});
     }
-    if(state.room){
-      var rb=$('#gwRoomFilter [data-room="'+state.room+'"] span');
-      chips.push({k:'room',lbl:rb?rb.textContent:state.room});
-    }
-    if(state.color){
-      var cl=$('#gwColorFilter [data-color="'+state.color+'"] .gw-color-name');
-      chips.push({k:'color',lbl:cl?cl.textContent.trim():state.color});
-    }
-    if(state.saleOnly)chips.push({k:'sale',lbl:ar?'خصومات الموسم':'Season Offer'});
-    if(state.newOnly)chips.push({k:'new',lbl:ar?'وصل حديثاً':'New Arrivals'});
-    if(state.maxPrice<maxPriceBound)chips.push({k:'price',lbl:(ar?'حتى ':'Up to ')+state.maxPrice+(ar?' جنيه':' EGP')});
 
     var badge=$('#gwFilterBadge'),fc=countActiveFilters();
-    badge.textContent=fc;
-    badge.classList.toggle('hidden',fc===0);
+    if(badge){
+      badge.textContent=fc;
+      badge.classList.toggle('hidden',fc===0);
+    }
     updateAccMeta();
 
+    if(!wrap)return;
     if(!chips.length){wrap.innerHTML='';return}
     var html=chips.map(function(c){
-      return '<button type="button" class="gw-chip-active" data-rm="'+c.k+'"><span>'+esc(c.lbl)+'</span><span class="text-taupe">×</span></button>';
+      return '<button type="button" class="gw-chip-active" data-rm="'+esc(c.k)+'" data-val="'+esc(c.v)+'"><span>'+esc(c.lbl)+'</span><span class="text-taupe">×</span></button>';
     }).join('');
-    html+='<button type="button" id="gwClearAllChips" class="text-xs text-bronze underline underline-offset-4 ms-1">'+(ar?'مسح الكل':'Clear all')+'</button>';
+    if(fc>0){
+      html+='<button type="button" id="gwClearAllChips" class="text-xs text-bronze underline underline-offset-4 ms-1 cursor-pointer">'+(ar?'مسح الفلاتر':'Clear filters')+'</button>';
+    }
     wrap.innerHTML=html;
 
     $$('[data-rm]',wrap).forEach(function(b){
       b.addEventListener('click',function(){
         var k=b.getAttribute('data-rm');
-        if(k==='cat')state.cat='all';
-        if(k==='room')state.room=null;
-        if(k==='color')state.color=null;
+        var v=b.getAttribute('data-val');
+        if(k==='cat')state.categories=state.categories.filter(function(x){return x!==v});
+        if(k==='mat')state.materials=state.materials.filter(function(x){return x!==v});
+        if(k==='room')state.rooms=state.rooms.filter(function(x){return x!==v});
+        if(k==='color')state.colors=state.colors.filter(function(x){return x!==v});
         if(k==='sale')state.saleOnly=false;
         if(k==='new')state.newOnly=false;
-        if(k==='price')state.maxPrice=maxPriceBound;
-        if(k==='search'){state.query='';$('#gwSearchInput').value=''}
-        syncControls();render();
+        if(k==='price'){state.minPrice=MIN_BOUND;state.maxPrice=MAX_BOUND}
+        if(k==='search'){state.query='';if($('#gwSearchInput'))$('#gwSearchInput').value=''}
+        state.page=1;
+        syncControls();
+        fetchSearch(false);
       });
     });
     var ca=$('#gwClearAllChips');
-    if(ca)ca.addEventListener('click',resetAll);
+    if(ca)ca.addEventListener('click',resetFiltersOnly);
+  }
+
+  function renderPagination(){
+    var nav=$('#gwPagination');
+    if(!nav)return;
+    var ar=lang==='ar';
+    if(currentTotalPages<=1||currentTotal===0){
+      nav.innerHTML='';
+      nav.classList.add('hidden');
+      return;
+    }
+    nav.classList.remove('hidden');
+    var html='';
+    html+='<button type="button" class="gw-page-btn" data-page="'+(state.page-1)+'"'+(state.page<=1?' disabled':'')+'>'+(ar?'السابق':'Prev')+'</button>';
+    for(var i=1;i<=currentTotalPages;i++){
+      html+='<button type="button" class="gw-page-btn'+(i===state.page?' is-active':'')+'" data-page="'+i+'"'+(i===state.page?' aria-current="page"':'')+'>'+i+'</button>';
+    }
+    html+='<button type="button" class="gw-page-btn" data-page="'+(state.page+1)+'"'+(state.page>=currentTotalPages?' disabled':'')+'>'+(ar?'التالي':'Next')+'</button>';
+    nav.innerHTML=html;
+
+    $$('[data-page]',nav).forEach(function(btn){
+      btn.addEventListener('click',function(){
+        var targetPage=Number(btn.getAttribute('data-page'))||1;
+        if(targetPage<1||targetPage>currentTotalPages||targetPage===state.page)return;
+        state.page=targetPage;
+        fetchSearch(true,true);
+      });
+    });
   }
 
   function render(){
     var ar=lang==='ar';
     var q=state.query.trim();
-    var filtered=getFiltered();
     var grid=$('#gwProductGrid');
+    if(!grid)return;
 
-    $('#gwClearSearch').classList.toggle('hidden',!q);
+    if($('#gwClearSearch'))$('#gwClearSearch').classList.toggle('hidden',!q);
+    if($('#gwEmptyClearQuery'))$('#gwEmptyClearQuery').classList.toggle('hidden',!q);
 
     if(q){
       $('#gwResultSummary').innerHTML=ar
-        ?'<b class="text-charcoal font-medium">'+filtered.length+'</b> نتيجة لـ "'+esc(q)+'"'
-        :'<b class="text-charcoal font-medium">'+filtered.length+'</b> results for "'+esc(q)+'"';
+        ?'<b class="text-charcoal font-medium">'+currentTotal+'</b> نتيجة لـ "'+esc(q)+'"'
+        :'<b class="text-charcoal font-medium">'+currentTotal+'</b> results for "'+esc(q)+'"';
     }else{
       $('#gwResultSummary').innerHTML=ar
-        ?'<b class="text-charcoal font-medium">'+filtered.length+'</b> نتيجة'
-        :'<b class="text-charcoal font-medium">'+filtered.length+'</b> results';
+        ?'<b class="text-charcoal font-medium">'+currentTotal+'</b> نتيجة'
+        :'<b class="text-charcoal font-medium">'+currentTotal+'</b> results';
     }
 
     grid.className='grid grid-cols-2 '+(state.cols===3?'lg:grid-cols-3':'lg:grid-cols-4')+' gap-x-4 gap-y-10 sm:gap-x-6 sm:gap-y-12';
 
-    if(!filtered.length){
+    if(!currentItems.length){
       grid.innerHTML='';
       $('#gwEmptyState').classList.remove('hidden');
+      renderPagination();
       renderChips();
       return;
     }
 
     $('#gwEmptyState').classList.add('hidden');
-    var unit=ar?'جنيه/م²':'EGP/m²';
 
-    grid.innerHTML=filtered.map(function(p,idx){
-      return window.gwRenderProductCard(p,{ar:ar,delayMs:Math.min(idx*35,240),quickView:true,highlight:function(txt){return hl(txt,q);}});
+    grid.innerHTML=currentItems.map(function(p,idx){
+      if(typeof window.gwRenderProductCard==='function'){
+        return window.gwRenderProductCard(p,{ar:ar,delayMs:Math.min(idx*35,240),quickView:true,highlight:function(txt){return hl(txt,q)}});
+      }
+      return '';
     }).join('');
 
-    $$('[data-add-id]',grid).forEach(function(b){
-      b.addEventListener('click',function(e){
-        e.preventDefault();e.stopPropagation();
-        var id=Number(b.getAttribute('data-add-id'));
-        var prod=PRODUCTS.find(function(x){return x.id===id});
-        if(prod)addToCart(prod);
-      });
-    });
-
-    $$('[data-qv]',grid).forEach(function(b){
-      b.addEventListener('click',function(e){
-        e.preventDefault();e.stopPropagation();
-        var id=Number(b.getAttribute('data-qv'));
-        var prod=PRODUCTS.find(function(x){return x.id===id});
-        if(prod)openQuickView(prod);
-      });
-    });
-
+    renderPagination();
     renderChips();
+  }
+
+  function fetchSearch(pushHistory,scrollToGrid){
+    var mySeq=++reqSeq;
+    var grid=$('#gwProductGrid');
+    if(grid)grid.classList.add('gw-grid-loading');
+    syncUrl(!!pushHistory);
+
+    var url=ENDPOINT+'?'+buildParams('1').toString();
+    fetch(url,{headers:{'Accept':'application/json'}})
+      .then(function(r){return r.json()})
+      .then(function(d){
+        if(mySeq!==reqSeq)return;
+        if(grid)grid.classList.remove('gw-grid-loading');
+        if(d&&d.ok){
+          currentItems=Array.isArray(d.items)?d.items:[];
+          currentTotal=Number(d.total)||0;
+          currentTotalPages=Number(d.totalPages)||1;
+          state.page=Number(d.page)||1;
+          render();
+          if(scrollToGrid&&grid){
+            grid.scrollIntoView({behavior:'smooth',block:'start'});
+          }
+        }
+      })
+      .catch(function(){
+        if(mySeq!==reqSeq)return;
+        if(grid)grid.classList.remove('gw-grid-loading');
+      });
+  }
+
+  // Event delegation on product grid for Add to Cart and Quick Preview
+  var gridEl=$('#gwProductGrid');
+  if(gridEl){
+    gridEl.addEventListener('click',function(e){
+      var addBtn=e.target&&e.target.closest?e.target.closest('[data-add-id],[data-add]'):null;
+      if(addBtn){
+        e.preventDefault();e.stopPropagation();
+        var id=Number(addBtn.getAttribute('data-add-id')||addBtn.getAttribute('data-add'))||0;
+        var prod=currentItems.find(function(x){return x.id===id});
+        if(prod)addToCart(prod);
+        return;
+      }
+      var qvBtn=e.target&&e.target.closest?e.target.closest('[data-qv]'):null;
+      if(qvBtn){
+        e.preventDefault();e.stopPropagation();
+        var qid=Number(qvBtn.getAttribute('data-qv'))||0;
+        var qprod=currentItems.find(function(x){return x.id===qid});
+        if(qprod)openQuickView(qprod);
+      }
+    });
   }
 
   var curQvProd=null;
   function openQuickView(p){
     curQvProd=p;
     var ar=lang==='ar',unit=ar?'جنيه/م²':'EGP/m²';
-    $('#gwQvImg').src=p.qvImg;
+    $('#gwQvImg').src=p.qvImg||p.img;
     $('#gwQvImg').alt=ar?p.nameAr:p.nameEn;
     $('#gwQvCat').textContent=ar?p.catAr:p.catEn;
     $('#gwQvTitle').textContent=ar?p.nameAr:p.nameEn;
     $('#gwQvDesc').textContent=ar?p.descAr:p.descEn;
     $('#gwQvCustomizeLink').href=p.url;
     $('#gwQvPrice').innerHTML=p.oldPrice
-      ?'<b class="font-medium text-[#B3261E]">'+p.price+' '+unit+'</b> <s class="text-taupe text-base ms-2">('+p.oldPrice+')</s>'
-      :'<b class="font-medium text-charcoal">'+p.price+' '+unit+'</b>';
-    $('#gwQvSwatches').innerHTML=p.swatches.map(function(c){
-      return '<span class="w-6 h-6 rounded-full border border-charcoal/20" style="background:'+c+'"></span>';
+      ?'<b class="font-medium text-[#B3261E]">'+esc(p.price)+' '+unit+'</b> <s class="text-taupe text-base ms-2">('+esc(p.oldPrice)+')</s>'
+      :'<b class="font-medium text-charcoal">'+esc(p.price)+' '+unit+'</b>';
+    $('#gwQvSwatches').innerHTML=(p.swatches||[]).map(function(c){
+      return '<span class="w-6 h-6 rounded-full border border-charcoal/20" style="background:'+esc(c)+'"></span>';
     }).join('');
     $('#gwQvModal').classList.add('open');
   }
-  function closeQuickView(){$('#gwQvModal').classList.remove('open')}
-  $('#gwQvClose').addEventListener('click',closeQuickView);
-  $('#gwQvModal').addEventListener('click',function(e){if(e.target===$('#gwQvModal'))closeQuickView()});
-  $('#gwQvAdd').addEventListener('click',function(){if(curQvProd){addToCart(curQvProd);closeQuickView()}});
+  function closeQuickView(){if($('#gwQvModal'))$('#gwQvModal').classList.remove('open')}
+  if($('#gwQvClose'))$('#gwQvClose').addEventListener('click',closeQuickView);
+  if($('#gwQvModal'))$('#gwQvModal').addEventListener('click',function(e){if(e.target===$('#gwQvModal'))closeQuickView()});
+  if($('#gwQvAdd'))$('#gwQvAdd').addEventListener('click',function(){if(curQvProd){addToCart(curQvProd);closeQuickView()}});
 
   function syncControls(){
-    $('#gwSearchInput').value=state.query;
+    if($('#gwSearchInput'))$('#gwSearchInput').value=state.query;
     $$('#gwSortList [data-sort]').forEach(function(b){b.classList.toggle('on',b.getAttribute('data-sort')===state.sort)});
-    $$('#gwCatFilter [data-cat]').forEach(function(b){b.classList.toggle('on',b.getAttribute('data-cat')===state.cat)});
-    $$('#gwRoomFilter [data-room]').forEach(function(b){b.classList.toggle('on',b.getAttribute('data-room')===state.room)});
-    $$('#gwColorFilter [data-color]').forEach(function(b){b.classList.toggle('on',b.getAttribute('data-color')===state.color)});
-    $('#gwFilterSale').checked=state.saleOnly;
-    $('#gwFilterNew').checked=state.newOnly;
-    $('#gwPriceRange').value=state.maxPrice;
-    $('#gwPriceLabel').textContent=state.maxPrice;
+    $$('#gwCatFilter [data-cat]').forEach(function(b){
+      var v=b.getAttribute('data-cat');
+      b.classList.toggle('on',v==='all'?state.categories.length===0:state.categories.indexOf(v)!==-1);
+    });
+    $$('#gwMatFilter [data-mat]').forEach(function(b){b.classList.toggle('on',state.materials.indexOf(b.getAttribute('data-mat'))!==-1)});
+    $$('#gwRoomFilter [data-room]').forEach(function(b){b.classList.toggle('on',state.rooms.indexOf(b.getAttribute('data-room'))!==-1)});
+    $$('#gwColorFilter [data-color]').forEach(function(b){b.classList.toggle('on',state.colors.indexOf(b.getAttribute('data-color'))!==-1)});
+    if($('#gwFilterSale'))$('#gwFilterSale').checked=state.saleOnly;
+    if($('#gwFilterNew'))$('#gwFilterNew').checked=state.newOnly;
+    if($('#gwMinPriceInput'))$('#gwMinPriceInput').value=state.minPrice;
+    if($('#gwMaxPriceInput'))$('#gwMaxPriceInput').value=state.maxPrice;
+    if($('#gwPriceRange'))$('#gwPriceRange').value=state.maxPrice;
+    if($('#gwPriceLabel'))$('#gwPriceLabel').textContent=state.maxPrice;
   }
 
-  function resetAll(){
-    state.query='';state.cat='all';state.room=null;state.color=null;state.saleOnly=false;state.newOnly=false;state.maxPrice=maxPriceBound;state.sort='featured';
-    syncControls();render();closeSearchOverlay();
+  // IMPORTANT: Resetting filters MUST preserve the active search query (state.query)!
+  function resetFiltersOnly(){
+    state.categories=[];
+    state.materials=[];
+    state.rooms=[];
+    state.colors=[];
+    state.saleOnly=false;
+    state.newOnly=false;
+    state.minPrice=MIN_BOUND;
+    state.maxPrice=MAX_BOUND;
+    state.sort='featured';
+    state.page=1;
+    syncControls();
+    fetchSearch(false);
+    closeSearchOverlay();
+  }
+
+  function clearQueryOnly(){
+    state.query='';
+    state.page=1;
+    if($('#gwSearchInput'))$('#gwSearchInput').value='';
+    syncControls();
+    fetchSearch(false);
   }
 
   function openMobileSheet(){
@@ -883,28 +1135,53 @@ img{display:block;max-width:100%}
     document.body.style.overflow='';
   }
 
+  var searchForm=$('#gwSearchPageForm');
   var searchInput=$('#gwSearchInput');
-  searchInput.addEventListener('focus',openSearchOverlay);
-  searchInput.addEventListener('input',function(e){
-    state.query=e.target.value;
-    render();
-    openSearchOverlay();
+  if(searchForm){
+    searchForm.addEventListener('submit',function(e){
+      e.preventDefault();
+      state.query=searchInput?searchInput.value:'';
+      state.page=1;
+      closeSearchOverlay();
+      if(searchInput)searchInput.blur();
+      fetchSearch(true);
+    });
+  }
+  if(searchInput){
+    searchInput.addEventListener('focus',openSearchOverlay);
+    searchInput.addEventListener('input',function(e){
+      state.query=e.target.value;
+      clearTimeout(debounceTimer);
+      debounceTimer=setTimeout(function(){
+        state.page=1;
+        fetchSearch(false);
+        openSearchOverlay();
+      },180);
+    });
+    searchInput.addEventListener('keydown',function(e){
+      if(e.key==='Enter'){
+        e.preventDefault();
+        clearTimeout(debounceTimer);
+        state.query=searchInput.value;
+        state.page=1;
+        closeSearchOverlay();
+        searchInput.blur();
+        fetchSearch(true);
+      }
+    });
+  }
+
+  if($('#gwClearSearch'))$('#gwClearSearch').addEventListener('click',function(){
+    clearQueryOnly();
+    closeSearchOverlay();
   });
-  searchInput.addEventListener('keydown',function(e){
-    if(e.key==='Enter'){closeSearchOverlay();searchInput.blur()}
+  if($('#gwEmptyClearQuery'))$('#gwEmptyClearQuery').addEventListener('click',function(){
+    clearQueryOnly();
   });
 
-  $('#gwClearSearch').addEventListener('click',function(){
-    state.query='';
-    searchInput.value='';
-    render();
-    openSearchOverlay();
-    searchInput.focus();
-  });
+  if($('#gwOverlay'))$('#gwOverlay').addEventListener('click',closeSearchOverlay);
 
-  $('#gwOverlay').addEventListener('click',closeSearchOverlay);
-
-  $('#gwToggleFilter').addEventListener('click',function(){
+  if($('#gwToggleFilter'))$('#gwToggleFilter').addEventListener('click',function(){
     if(isDesktop()){
       state.sidebarOpen=!state.sidebarOpen;
       $('#gwSidebar').classList.toggle('collapsed',!state.sidebarOpen);
@@ -913,12 +1190,12 @@ img{display:block;max-width:100%}
       openMobileSheet();
     }
   });
-  $('#gwSheetClose').addEventListener('click',closeMobileSheet);
-  $('#gwSheetBg').addEventListener('click',closeMobileSheet);
-  $('#gwMobileApply').addEventListener('click',closeMobileSheet);
-  $('#gwMobileReset').addEventListener('click',resetAll);
-  $('#gwDesktopReset').addEventListener('click',resetAll);
-  $('#gwEmptyReset').addEventListener('click',resetAll);
+  if($('#gwSheetClose'))$('#gwSheetClose').addEventListener('click',closeMobileSheet);
+  if($('#gwSheetBg'))$('#gwSheetBg').addEventListener('click',closeMobileSheet);
+  if($('#gwMobileApply'))$('#gwMobileApply').addEventListener('click',closeMobileSheet);
+  if($('#gwMobileReset'))$('#gwMobileReset').addEventListener('click',resetFiltersOnly);
+  if($('#gwDesktopReset'))$('#gwDesktopReset').addEventListener('click',resetFiltersOnly);
+  if($('#gwEmptyReset'))$('#gwEmptyReset').addEventListener('click',resetFiltersOnly);
 
   $$('[data-acc]').forEach(function(btn){
     btn.addEventListener('click',function(){
@@ -928,40 +1205,88 @@ img{display:block;max-width:100%}
 
   $$('#gwSortList [data-sort]').forEach(function(b){
     b.addEventListener('click',function(){
-      state.sort=b.getAttribute('data-sort');
-      syncControls();render();
+      state.sort=b.getAttribute('data-sort')||'featured';
+      state.page=1;
+      syncControls();
+      fetchSearch(false);
     });
   });
 
   $$('#gwCatFilter [data-cat]').forEach(function(b){
     b.addEventListener('click',function(){
-      state.cat=b.getAttribute('data-cat');
-      syncControls();render();
+      var v=b.getAttribute('data-cat');
+      if(v==='all')state.categories=[];
+      else toggleInArray(state.categories,v);
+      state.page=1;
+      syncControls();
+      fetchSearch(false);
+    });
+  });
+
+  $$('#gwMatFilter [data-mat]').forEach(function(b){
+    b.addEventListener('click',function(){
+      toggleInArray(state.materials,b.getAttribute('data-mat'));
+      state.page=1;
+      syncControls();
+      fetchSearch(false);
     });
   });
 
   $$('#gwRoomFilter [data-room]').forEach(function(b){
     b.addEventListener('click',function(){
-      var r=b.getAttribute('data-room');
-      state.room=state.room===r?null:r;
-      syncControls();render();
+      toggleInArray(state.rooms,b.getAttribute('data-room'));
+      state.page=1;
+      syncControls();
+      fetchSearch(false);
     });
   });
 
   $$('#gwColorFilter [data-color]').forEach(function(b){
     b.addEventListener('click',function(){
-      var c=b.getAttribute('data-color');
-      state.color=state.color===c?null:c;
-      syncControls();render();
+      toggleInArray(state.colors,b.getAttribute('data-color'));
+      state.page=1;
+      syncControls();
+      fetchSearch(false);
     });
   });
 
-  $('#gwFilterSale').addEventListener('change',function(e){state.saleOnly=e.target.checked;render()});
-  $('#gwFilterNew').addEventListener('change',function(e){state.newOnly=e.target.checked;render()});
-  $('#gwPriceRange').addEventListener('input',function(e){
-    state.maxPrice=Number(e.target.value);
-    $('#gwPriceLabel').textContent=state.maxPrice;
-    render();
+  if($('#gwFilterSale'))$('#gwFilterSale').addEventListener('change',function(e){state.saleOnly=e.target.checked;state.page=1;fetchSearch(false)});
+  if($('#gwFilterNew'))$('#gwFilterNew').addEventListener('change',function(e){state.newOnly=e.target.checked;state.page=1;fetchSearch(false)});
+
+  function schedulePriceFetch(){
+    clearTimeout(debounceTimer);
+    debounceTimer=setTimeout(function(){
+      state.page=1;
+      fetchSearch(false);
+    },180);
+  }
+
+  if($('#gwPriceRange'))$('#gwPriceRange').addEventListener('input',function(e){
+    var v=Number(e.target.value);
+    state.maxPrice=isNaN(v)?MAX_BOUND:v;
+    if(state.minPrice>state.maxPrice){
+      state.minPrice=state.maxPrice;
+      if($('#gwMinPriceInput'))$('#gwMinPriceInput').value=state.minPrice;
+    }
+    if($('#gwMaxPriceInput'))$('#gwMaxPriceInput').value=state.maxPrice;
+    if($('#gwPriceLabel'))$('#gwPriceLabel').textContent=state.maxPrice;
+    schedulePriceFetch();
+  });
+
+  if($('#gwMinPriceInput'))$('#gwMinPriceInput').addEventListener('input',function(e){
+    var raw=e.target.value.trim();
+    var v=raw===''?MIN_BOUND:Math.max(MIN_BOUND,Math.min(MAX_BOUND,Number(raw)||MIN_BOUND));
+    state.minPrice=v;
+    schedulePriceFetch();
+  });
+
+  if($('#gwMaxPriceInput'))$('#gwMaxPriceInput').addEventListener('input',function(e){
+    var raw=e.target.value.trim();
+    var v=raw===''?MAX_BOUND:Math.max(MIN_BOUND,Math.min(MAX_BOUND,Number(raw)||MAX_BOUND));
+    state.maxPrice=v;
+    if($('#gwPriceRange'))$('#gwPriceRange').value=v;
+    if($('#gwPriceLabel'))$('#gwPriceLabel').textContent=v;
+    schedulePriceFetch();
   });
 
   $$('.gw-view-btn').forEach(function(b){

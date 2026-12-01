@@ -313,13 +313,23 @@ $page_title = 'Announcement Bar';
                             <tr><td colspan="5" class="py-10 text-center text-gray-400 font-bold">No announcements configured yet.</td></tr>
                         <?php else: foreach ($announcements as $a):
                             $state = gwComputeAnnouncementState($a);
-                            $badgeCls = match ($state) {
-                                'active' => 'bg-emerald-100 text-emerald-800',
-                                'scheduled' => 'bg-blue-100 text-blue-800',
-                                'expired' => 'bg-gray-200 text-gray-600',
-                                'draft' => 'bg-amber-100 text-amber-800',
-                                default => 'bg-red-100 text-red-700',
-                            };
+                            switch ($state) {
+                                case 'active':
+                                    $badgeCls = 'bg-emerald-100 text-emerald-800';
+                                    break;
+                                case 'scheduled':
+                                    $badgeCls = 'bg-blue-100 text-blue-800';
+                                    break;
+                                case 'expired':
+                                    $badgeCls = 'bg-gray-200 text-gray-600';
+                                    break;
+                                case 'draft':
+                                    $badgeCls = 'bg-amber-100 text-amber-800';
+                                    break;
+                                default:
+                                    $badgeCls = 'bg-red-100 text-red-700';
+                                    break;
+                            }
                         ?>
                         <tr class="hover:bg-[#fcfcfc]">
                             <td class="py-4 px-5 font-mono font-bold">#<?= (int)$a['priority'] ?></td>

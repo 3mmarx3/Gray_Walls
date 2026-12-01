@@ -26,15 +26,15 @@ if (!$dbLoaded || !isset($pdo)) {
     exit('Database configuration file not found.');
 }
 
-function e(?string $v): string {
-    return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
-}
+require_once __DIR__ . '/../includes/bootstrap.php';
+require_once __DIR__ . '/../includes/custom_design_service.php';
+require_once __DIR__ . '/../includes/coupon_service.php';
+require_once __DIR__ . '/../includes/components/empty-state.php';
 
-function imgUrl(string $src, int $w = 600): string {
-    if (strpos($src, 'http://') === 0 || strpos($src, 'https://') === 0 || strpos($src, '/') !== false) {
-        return $src;
+if (!function_exists('imgUrl')) {
+    function imgUrl(string $src, int $w = 600): string {
+        return gwImgUrl($src, $w);
     }
-    return 'https://images.unsplash.com/photo-' . $src . '?auto=format&fit=crop&w=' . $w . '&q=75';
 }
 
 $sessionId = session_id();
@@ -101,12 +101,25 @@ function loadCartItems(PDO $pdo, string $sessionId): array {
         $rate = $r['mat_rate'] !== null ? (float)$r['mat_rate'] : (float)$r['unit_price'];
         $basePrice = (float)$r['base_price'];
 
+        $isCustom = !empty($r['is_custom_design']);
+        $customCfg = gwParseCustomConfig($r['custom_config_json'] ?? null, $r['note'] ?? null);
+        $isUploadedArtwork = !empty($r['custom_image_path']) || !empty($customCfg['is_uploaded_artwork']);
+        $customCode = (string)($r['custom_design_code'] ?? ($customCfg['code'] ?? ''));
+        $customNameEn = trim((string)($r['custom_design_name'] ?? ($customCfg['design_name_en'] ?? '')));
+        $customNameAr = trim((string)($customCfg['design_name_ar'] ?? ''));
+
+        $displayNameEn = ($isCustom && $isUploadedArtwork && $customNameEn !== '') ? $customNameEn : (string)$r['name_en'];
+        $displayNameAr = ($isCustom && $isUploadedArtwork && $customNameAr !== '') ? $customNameAr : (string)$r['name_ar'];
+
         if ($type === 'kit') {
+            $net = 0.0;
             $area = 0.0;
             $panels = 0;
             $printCost = (int)round($basePrice * $qty);
             $rawInst = 0;
         } else {
+            $w = max(50, min(1500, $w));
+            $h = max(50, min(800, $h));
             $net = ($w * $h) / 10000;
             $area = $margin ? $net * 1.1 : $net;
             $panels = max(1, (int)ceil($w / 95));
@@ -114,29 +127,67 @@ function loadCartItems(PDO $pdo, string $sessionId): array {
             $rawInst = $install ? (int)round($area * 120 * $qty) : 0;
         }
 
-        $rawImg = $r['cw_img'] ?: ($r['media_img'] ?: $r['detail_img']);
+        if ($isCustom) {
+            $customCfg['code'] = $customCode;
+            $customCfg['is_uploaded_artwork'] = $isUploadedArtwork;
+            $customCfg['design_name_en'] = $customNameEn !== '' ? $customNameEn : (string)$r['name_en'];
+            $customCfg['design_name_ar'] = $customNameAr !== '' ? $customNameAr : (string)$r['name_ar'];
+            $customCfg['product_name_en'] = (string)$r['name_en'];
+            $customCfg['product_name_ar'] = (string)$r['name_ar'];
+            $customCfg['material_en'] = (string)($r['mat_en'] ?: ($customCfg['material_en'] ?? 'Non-woven'));
+            $customCfg['material_ar'] = (string)($r['mat_ar'] ?: ($customCfg['material_ar'] ?? 'نان وفن'));
+            $customCfg['rate_per_m2'] = round($rate, 2);
+            $customCfg['width_cm'] = $w;
+            $customCfg['height_cm'] = $h;
+            $customCfg['display_unit'] = (string)($customCfg['display_unit'] ?? 'cm');
+            $customCfg['net_area_m2'] = round($net, 2);
+            $customCfg['bill_area_m2'] = round($area, 2);
+            $customCfg['panels'] = $panels;
+            $customCfg['safety_margin'] = $margin;
+            $customCfg['include_install'] = $install;
+            if (!empty($r['custom_image_path'])) {
+                $customCfg['custom_image_path'] = (string)$r['custom_image_path'];
+                $customCfg['preview_image'] = (string)$r['custom_image_path'];
+            }
+        }
+
+        $imgResolved = $isCustom
+            ? gwResolveCustomPreviewImg($r, 500)
+            : imgUrl((string)($r['cw_img'] ?: ($r['media_img'] ?: $r['detail_img'])), 400);
+
         $items[] = [
             'id' => (int)$r['id'],
             'productId' => (int)$r['product_id'],
             'sku' => (string)$r['sku'],
             'type' => $type,
-            'nameEn' => (string)$r['name_en'],
-            'nameAr' => (string)$r['name_ar'],
-            'toneEn' => (string)($r['tone_en'] ?: 'Default'),
-            'toneAr' => (string)($r['tone_ar'] ?: 'افتراضي'),
+            'isCustomDesign' => $isCustom,
+            'isUploadedArtwork' => $isUploadedArtwork,
+            'customDesignCode' => $customCode,
+            'customDesignName' => $customNameEn !== '' ? $customNameEn : $displayNameEn,
+            'customImagePath' => (string)($r['custom_image_path'] ?? ''),
+            'customConfig' => $customCfg,
+            'customConfigJson' => $isCustom ? json_encode($customCfg, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null,
+            'nameEn' => $displayNameEn,
+            'nameAr' => $displayNameAr,
+            'baseProductEn' => (string)$r['name_en'],
+            'baseProductAr' => (string)$r['name_ar'],
+            'toneEn' => $isCustom ? ($isUploadedArtwork ? 'Custom Uploaded Artwork' : ($r['tone_en'] ?: 'Custom Studio Crop')) : (string)($r['tone_en'] ?: 'Default'),
+            'toneAr' => $isCustom ? ($isUploadedArtwork ? 'صورة مرفوعة مخصصة' : ($r['tone_ar'] ?: 'تخصيص الاستوديو')) : (string)($r['tone_ar'] ?: 'افتراضي'),
             'swatch' => (string)($r['swatch_hex'] ?: '#6A5F4E'),
             'matEn' => (string)($r['mat_en'] ?: 'Non-woven'),
             'matAr' => (string)($r['mat_ar'] ?: 'نان وفن'),
             'w' => $w,
             'h' => $h,
+            'netArea' => round($net, 2),
             'area' => round($area, 2),
             'panels' => $panels,
+            'margin' => $margin,
             'install' => $install,
             'qty' => $qty,
             'unitPrice' => $type === 'kit' ? $basePrice : $rate,
             'printCost' => $printCost,
             'rawInst' => $rawInst,
-            'img' => imgUrl((string)$rawImg, 400),
+            'img' => $imgResolved,
             'note' => (string)($r['note'] ?? ''),
         ];
     }
@@ -144,7 +195,7 @@ function loadCartItems(PDO $pdo, string $sessionId): array {
     return $items;
 }
 
-function computeTotals(array $items, float $promoRate, array $depCfg, string $payOption = 'deposit'): array {
+function computeTotals(PDO $pdo, array $items, array $depCfg, string $payOption = 'deposit'): array {
     $sub = 0;
     $rawInst = 0;
     $totalArea = 0.0;
@@ -163,7 +214,9 @@ function computeTotals(array $items, float $promoRate, array $depCfg, string $pa
 
     $freeInstall = $totalWalls >= 2;
     $instFinal = $freeInstall ? 0 : $rawInst;
-    $discount = (int)round($sub * $promoRate);
+    $couponInfo = gwGetAppliedCouponFromSession($pdo, (float)$sub, $items);
+    $discount = $couponInfo['applied'] ? (int)round((float)$couponInfo['discount']) : 0;
+    $discount = min($sub, max(0, $discount));
     $grand = max(0, $sub + $instFinal - $discount);
 
     $depositAllowed = !empty($depCfg['enabled']) && $grand > 0;
@@ -185,6 +238,8 @@ function computeTotals(array $items, float $promoRate, array $depCfg, string $pa
         'instFinal' => $instFinal,
         'freeInstall' => $freeInstall,
         'discount' => $discount,
+        'promoCode' => $couponInfo['applied'] ? (string)$couponInfo['code'] : '',
+        'couponId' => ($couponInfo['applied'] && !empty($couponInfo['coupon']['id'])) ? (int)$couponInfo['coupon']['id'] : 0,
         'grand' => $grand,
         'totalArea' => round($totalArea, 1),
         'totalPanels' => $totalPanels,
@@ -200,8 +255,6 @@ function computeTotals(array $items, float $promoRate, array $depCfg, string $pa
 
 $depCfg = getDepositConfig($pdo);
 $paymentMethods = getActivePaymentMethods($pdo);
-$promoRate = (float)($_SESSION['gw_promo_rate'] ?? 0.0);
-$promoCode = (string)($_SESSION['gw_promo_code'] ?? '');
 $savedNote = (string)($_SESSION['gw_cart_note'] ?? '');
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'place_order') {
@@ -270,7 +323,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'place
             exit;
         }
 
-        $uploadDir = __DIR__ . '/uploads/receipts';
+        $uploadDir = gwProjectRoot() . '/uploads/receipts';
         if (!is_dir($uploadDir) && !mkdir($uploadDir, 0775, true) && !is_dir($uploadDir)) {
             echo json_encode(['ok' => false, 'error' => 'upload_dir'], JSON_UNESCAPED_UNICODE);
             exit;
@@ -286,12 +339,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'place
         $receiptPath = 'uploads/receipts/' . $fileName;
     }
 
-    $totals = computeTotals($items, $promoRate, $depCfg, $payOption);
+    $totals = computeTotals($pdo, $items, $depCfg, $payOption);
+    $promoCode = (string)($totals['promoCode'] ?? '');
+    $couponId = (int)($totals['couponId'] ?? 0);
     $orderNumber = 'GW-' . date('ymd') . '-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 5));
     $orderStatus = $requiresReceipt ? 'pending_receipt_review' : 'pending_proof';
 
     try {
         $pdo->beginTransaction();
+
+        if ($couponId > 0 && $totals['discount'] > 0) {
+            if (!gwConsumeCouponUsage($pdo, $couponId)) {
+                $pdo->rollBack();
+                gwClearAppliedCoupon();
+                echo json_encode(['ok' => false, 'error' => 'coupon_unavailable'], JSON_UNESCAPED_UNICODE);
+                exit;
+            }
+        }
 
         $insOrder = $pdo->prepare('
             INSERT INTO orders (
@@ -332,9 +396,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'place
             INSERT INTO order_items (
                 order_id, product_id, sku, product_name_en, product_name_ar,
                 tone_en, tone_ar, material_en, material_ar, item_type,
-                width_cm, height_cm, bill_area, panels, include_install,
-                quantity, unit_price, line_total
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                is_custom_design, custom_design_code, custom_design_name, custom_image_path,
+                width_cm, height_cm, bill_area, panels, safety_margin, include_install,
+                quantity, unit_price, line_total, custom_config_json, item_note
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ');
 
         foreach ($items as $it) {
@@ -350,22 +415,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'place
                 $it['matEn'],
                 $it['matAr'],
                 $it['type'],
+                !empty($it['isCustomDesign']) ? 1 : 0,
+                !empty($it['customDesignCode']) ? $it['customDesignCode'] : null,
+                !empty($it['isCustomDesign']) ? $it['customDesignName'] : null,
+                !empty($it['customImagePath']) ? $it['customImagePath'] : null,
                 $it['w'],
                 $it['h'],
                 $it['area'],
                 $it['panels'],
+                !empty($it['margin']) ? 1 : 0,
                 $it['install'] ? 1 : 0,
                 $it['qty'],
                 $it['unitPrice'],
                 $lineTotal,
+                $it['customConfigJson'] ?? null,
+                $it['note'] !== '' ? substr((string)$it['note'], 0, 250) : null,
             ]);
         }
 
         $pdo->prepare('DELETE FROM cart_items WHERE session_id = ?')->execute([$sessionId]);
         $pdo->commit();
 
-        $_SESSION['gw_promo_rate'] = 0.0;
-        $_SESSION['gw_promo_code'] = '';
+        gwClearAppliedCoupon();
         $_SESSION['gw_cart_note'] = '';
 
         echo json_encode([
@@ -387,14 +458,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'place
 $items = loadCartItems($pdo, $sessionId);
 if ($savedNote === '' && $items) {
     foreach ($items as $it) {
-        if ($it['note'] !== '') {
+        if (empty($it['isCustomDesign']) && $it['note'] !== '') {
             $savedNote = $it['note'];
             break;
         }
     }
 }
 $initialPayOption = $depCfg['enabled'] ? 'deposit' : 'full';
-$totals = computeTotals($items, $promoRate, $depCfg, $initialPayOption);
+$totals = computeTotals($pdo, $items, $depCfg, $initialPayOption);
+$promoCode = (string)($totals['promoCode'] ?? '');
 $defaultMethod = $paymentMethods[0];
 ?>
 <!doctype html>
@@ -508,14 +580,28 @@ img{display:block;max-width:100%}
   </div>
 
   <?php if (!$items): ?>
-    <div class="py-24 text-center max-w-md mx-auto border border-linen rounded-2xl bg-cream/40 px-6">
-      <p class="eyebrow" data-ar="إتمام الطلب">Checkout</p>
-      <h2 class="font-serif text-4xl font-medium text-charcoal" data-ar="لا توجد منتجات في السلة">Your cart is empty</h2>
-      <p class="mt-3 text-sm text-umber" data-ar="أضف تصميماً بمقاس جدارك أولاً ثم عد لإتمام الطلب.">Add a custom-sized mural to your bag before proceeding to checkout.</p>
-      <div class="mt-7 flex justify-center gap-3">
-        <a href="products.php" class="cta-dark !w-auto px-8" data-ar="تصفح التصاميم">Browse Murals</a>
-      </div>
-    </div>
+    <?php
+    gwRenderEmptyState([
+        'class'      => 'my-10 max-w-2xl mx-auto',
+        'icon'       => 'cart',
+        'eyebrow_en' => 'Checkout',
+        'eyebrow_ar' => 'إتمام الطلب',
+        'title_en'   => 'Your cart is waiting for something beautiful.',
+        'title_ar'   => 'سلتك بانتظار تصميم استثنائي.',
+        'desc_en'    => 'Explore our collection and add a wall mural before proceeding to checkout.',
+        'desc_ar'    => 'استكشف مجموعتنا وأضف تصميماً بمقاس جدارك قبل إتمام الطلب.',
+        'primary'    => [
+            'label_en' => 'Explore Products',
+            'label_ar' => 'تصفح المنتجات',
+            'href'     => gwUrl('pages/products.php'),
+        ],
+        'secondary'  => [
+            'label_en' => 'Custom Wall Studio',
+            'label_ar' => 'استوديو التصميم المخصص',
+            'href'     => gwUrl('pages/customize.php'),
+        ],
+    ]);
+    ?>
   <?php else: ?>
 
   <div class="grid lg:grid-cols-12 gap-10 xl:gap-14 items-start">
@@ -694,12 +780,23 @@ img{display:block;max-width:100%}
         <span class="text-xs text-umber" dir="ltr"><?= number_format($totals['totalArea'], 1) ?> m²</span>
       </div>
 
-      <div class="divide-y divide-linen max-h-[320px] overflow-y-auto pe-1">
+      <div class="divide-y divide-linen max-h-[380px] overflow-y-auto pe-1">
         <?php foreach ($items as $it): ?>
-          <?php $lineCost = $it['printCost'] + ($totals['freeInstall'] ? 0 : $it['rawInst']); ?>
+          <?php
+            $lineCost = $it['printCost'] + ($totals['freeInstall'] ? 0 : $it['rawInst']);
+            $cCfg = is_array($it['customConfig'] ?? null) ? $it['customConfig'] : [];
+          ?>
           <div class="py-4 flex gap-3.5 items-start">
-            <img src="<?= e($it['img']) ?>" alt="<?= e($it['nameEn']) ?>" class="w-16 aspect-[4/5] object-cover rounded-lg bg-cream shrink-0" onerror="this.onerror=null;this.src='assets/wall-art-hires.jpg'">
+            <img src="<?= e($it['img']) ?>" alt="<?= e($it['nameEn']) ?>" class="w-16 aspect-[4/5] object-cover rounded-lg bg-cream shrink-0" onerror="this.onerror=null;this.src='../assets/wall-art-hires.jpg'">
             <div class="min-w-0 flex-1">
+              <?php if (!empty($it['isCustomDesign'])): ?>
+                <div class="flex flex-wrap items-center gap-1 mb-1">
+                  <span class="inline-flex items-center px-2 py-0.5 rounded-full bg-bronze/15 text-bronze text-[9px] uppercase tracking-[.12em] font-semibold" data-ar="تصميم مخصص">Custom Wall Design</span>
+                  <?php if (!empty($it['customDesignCode'])): ?>
+                    <span class="text-[9px] font-mono text-charcoal bg-white border border-linen px-1.5 py-0.5 rounded" dir="ltr"><?= e((string)$it['customDesignCode']) ?></span>
+                  <?php endif; ?>
+                </div>
+              <?php endif; ?>
               <div class="flex items-start justify-between gap-2">
                 <h3 class="font-serif text-lg leading-snug text-charcoal truncate" data-ar="<?= e($it['nameAr']) ?>"><?= e($it['nameEn']) ?></h3>
                 <b class="text-sm font-medium text-charcoal shrink-0" dir="ltr"><?= number_format($lineCost) ?> <span class="text-xs text-umber" data-ar="جنيه">EGP</span></b>
@@ -710,8 +807,22 @@ img{display:block;max-width:100%}
                 </p>
                 <p class="text-[11px] text-taupe mt-0.5" dir="ltr">
                   <?= (int)$it['w'] ?>×<?= (int)$it['h'] ?> cm · <?= number_format($it['area'], 2) ?> m² · <?= (int)$it['panels'] ?> panels · ×<?= (int)$it['qty'] ?>
+                  <?= !empty($it['margin']) ? ' · +10% margin' : ' · Exact cut' ?>
                   <?= $it['install'] ? ($totals['freeInstall'] ? ' · Free Install' : ' · +Install') : '' ?>
                 </p>
+                <?php if (!empty($it['isCustomDesign'])): ?>
+                  <?php
+                    $cZoom = (int)($cCfg['zoom_pct'] ?? 100);
+                    $cNote = trim((string)($cCfg['notes'] ?? ''));
+                  ?>
+                  <?php if ($cZoom !== 100 || $cNote !== ''): ?>
+                    <p class="text-[11px] text-umber mt-0.5">
+                      <?= $cZoom !== 100 ? ('Zoom: ' . $cZoom . '%') : '' ?>
+                      <?= ($cZoom !== 100 && $cNote !== '') ? ' · ' : '' ?>
+                      <?= $cNote !== '' ? ('Note: ' . e($cNote)) : '' ?>
+                    </p>
+                  <?php endif; ?>
+                <?php endif; ?>
               <?php else: ?>
                 <p class="text-xs text-umber mt-0.5" data-ar="٤ عينات خامات أوروبية · ×<?= (int)$it['qty'] ?>">4 European samples · ×<?= (int)$it['qty'] ?></p>
               <?php endif; ?>

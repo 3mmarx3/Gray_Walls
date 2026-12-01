@@ -26,15 +26,28 @@ if (!$dbLoaded || !isset($pdo)) {
     exit('Database configuration file not found.');
 }
 
-function e(?string $v): string {
-    return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
+require_once __DIR__ . '/../includes/bootstrap.php';
+require_once __DIR__ . '/../includes/custom_design_service.php';
+require_once __DIR__ . '/../includes/coupon_service.php';
+require_once __DIR__ . '/../includes/components/product-card.php';
+require_once __DIR__ . '/../includes/components/empty-state.php';
+
+if (!function_exists('e')) {
+    function e(?string $v): string {
+        return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
+    }
 }
 
-function imgUrl(string $src, int $w = 600): string {
-    if (strpos($src, 'http://') === 0 || strpos($src, 'https://') === 0 || strpos($src, '/') !== false) {
-        return $src;
+if (!function_exists('imgUrl')) {
+    function imgUrl(string $src, int $w = 600): string {
+        if (function_exists('gwImgUrl')) {
+            return (string)gwImgUrl($src, $w);
+        }
+        if (strpos($src, 'http://') === 0 || strpos($src, 'https://') === 0 || strpos($src, '/') !== false) {
+            return $src;
+        }
+        return 'https://images.unsplash.com/photo-' . $src . '?auto=format&fit=crop&w=' . $w . '&q=75';
     }
-    return 'https://images.unsplash.com/photo-' . $src . '?auto=format&fit=crop&w=' . $w . '&q=75';
 }
 
 $sessionId = session_id();
@@ -56,7 +69,6 @@ function recalculateCartRow(PDO $pdo, int $cartItemId, string $sessionId): void 
 
     $qty = max(1, (int)$row['quantity']);
     if (($row['item_type'] ?? 'wall') === 'kit') {
-        $unitPrice = (float)$p['base_price'] ?? (float)$row['unit_price'];
         $unitPrice = (float)$row['base_price'];
         $totalPrice = round($unitPrice * $qty, 2);
     } else {
@@ -73,9 +85,37 @@ function recalculateCartRow(PDO $pdo, int $cartItemId, string $sessionId): void 
 
     $upd = $pdo->prepare('UPDATE cart_items SET quantity = ?, unit_price = ?, total_price = ? WHERE id = ? AND session_id = ?');
     $upd->execute([$qty, $unitPrice, $totalPrice, $cartItemId, $sessionId]);
+
+    if (!empty($row['is_custom_design']) && ($row['item_type'] ?? 'wall') === 'wall') {
+        $cfg = gwParseCustomConfig($row['custom_config_json'] ?? null, $row['note'] ?? null);
+        $w = max(50, min(1500, (int)$row['width_cm']));
+        $h = max(50, min(800, (int)$row['height_cm']));
+        $margin = !empty($row['safety_margin']);
+        $install = !empty($row['include_install']);
+        $netArea = ($w * $h) / 10000;
+        $billArea = $margin ? $netArea * 1.1 : $netArea;
+        $cfg['width_cm'] = $w;
+        $cfg['height_cm'] = $h;
+        $cfg['net_area_m2'] = round($netArea, 2);
+        $cfg['bill_area_m2'] = round($billArea, 2);
+        $cfg['panels'] = max(1, (int)ceil($w / 95));
+        $cfg['safety_margin'] = $margin;
+        $cfg['include_install'] = $install;
+        $cfg['material_id'] = $row['material_id'] ? (int)$row['material_id'] : (int)($cfg['material_id'] ?? 1);
+        $cfg['rate_per_m2'] = round((float)$unitPrice, 2);
+        $mRow = $pdo->prepare('SELECT name_en, name_ar FROM materials WHERE id = ? LIMIT 1');
+        $mRow->execute([$cfg['material_id']]);
+        $mData = $mRow->fetch(PDO::FETCH_ASSOC);
+        if ($mData) {
+            $cfg['material_en'] = (string)$mData['name_en'];
+            $cfg['material_ar'] = (string)$mData['name_ar'];
+        }
+        $pdo->prepare('UPDATE cart_items SET custom_config_json = ? WHERE id = ? AND session_id = ?')
+            ->execute([json_encode($cfg, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $cartItemId, $sessionId]);
+    }
 }
 
-function buildCartPayload(PDO $pdo, string $sessionId, float $promoRate = 0.0, string $promoCode = '', string $note = ''): array {
+function buildCartPayload(PDO $pdo, string $sessionId, string $note = ''): array {
     $materialsRows = $pdo->query('SELECT id, code, name_en, name_ar, price_per_m2 FROM materials ORDER BY sort_order ASC, id ASC')->fetchAll();
     $materials = array_map(static fn($m) => [
         'id' => (int)$m['id'],
@@ -101,29 +141,70 @@ function buildCartPayload(PDO $pdo, string $sessionId, float $promoRate = 0.0, s
     $rows = $stmt->fetchAll();
 
     $items = [];
+    $printSubtotal = 0.0;
     foreach ($rows as $r) {
-        $rawImg = $r['cw_img'] ?: ($r['media_img'] ?: $r['detail_img']);
+        $isCustom = !empty($r['is_custom_design']);
+        $customCfg = gwParseCustomConfig($r['custom_config_json'] ?? null, $r['note'] ?? null);
+        $isUploadedArtwork = !empty($r['custom_image_path']) || !empty($customCfg['is_uploaded_artwork']);
+        $customNameEn = trim((string)($r['custom_design_name'] ?? ($customCfg['design_name_en'] ?? '')));
+        $customNameAr = trim((string)($customCfg['design_name_ar'] ?? ''));
+
+        $displayNameEn = ($isCustom && $isUploadedArtwork && $customNameEn !== '') ? $customNameEn : (string)$r['name_en'];
+        $displayNameAr = ($isCustom && $isUploadedArtwork && $customNameAr !== '') ? $customNameAr : (string)$r['name_ar'];
+        $imgResolved = $isCustom
+            ? gwResolveCustomPreviewImg($r, 600)
+            : imgUrl((string)($r['cw_img'] ?: ($r['media_img'] ?: $r['detail_img'])), 500);
+        $fullImgResolved = $isCustom ? gwResolveCustomPreviewImg($r, 1400) : $imgResolved;
+
+        $type = $r['item_type'] ?: 'wall';
+        $qty = max(1, (int)$r['quantity']);
+        $rate = $r['mat_rate'] !== null ? (float)$r['mat_rate'] : (float)$r['unit_price'];
+        $w = (int)$r['width_cm'];
+        $h = (int)$r['height_cm'];
+        $margin = !empty($r['safety_margin']);
+        if ($type === 'kit') {
+            $printSubtotal += round((float)$r['base_price'] * $qty);
+        } else {
+            $net = ($w * $h) / 10000.0;
+            $area = $margin ? ($net * 1.1) : $net;
+            $printSubtotal += round($area * $rate * $qty);
+        }
+
         $items[] = [
             'id' => (int)$r['id'],
             'productId' => (int)$r['product_id'],
+            'colorwayId' => $r['colorway_id'] ? (int)$r['colorway_id'] : null,
             'sku' => $r['sku'],
             'slug' => $r['slug'],
-            'url' => 'product.php?slug=' . rawurlencode((string)$r['slug']) . '&id=' . (int)$r['product_id'],
-            'type' => $r['item_type'] ?: 'wall',
-            'nameEn' => $r['name_en'],
-            'nameAr' => $r['name_ar'],
-            'toneEn' => $r['tone_en'] ?: 'Default',
-            'toneAr' => $r['tone_ar'] ?: 'افتراضي',
-            'swatch' => $r['swatch_hex'] ?: '#6A5F4E',
+            'url' => $isCustom
+                ? ('customize.php?product_id=' . (int)$r['product_id'] . '&w=' . $w . '&h=' . $h)
+                : ('product.php?slug=' . rawurlencode((string)$r['slug']) . '&id=' . (int)$r['product_id']),
+            'type' => $type,
+            'isCustomDesign' => $isCustom,
+            'isUploadedArtwork' => $isUploadedArtwork,
+            'customDesignCode' => (string)($r['custom_design_code'] ?? ($customCfg['code'] ?? '')),
+            'customDesignName' => $customNameEn,
+            'customImagePath' => (string)($r['custom_image_path'] ?? ''),
+            'customConfigJson' => (string)($r['custom_config_json'] ?? ''),
+            'zoomPct' => (int)($customCfg['zoom_pct'] ?? 100),
+            'customNotes' => (string)($customCfg['notes'] ?? ''),
+            'nameEn' => $displayNameEn,
+            'nameAr' => $displayNameAr,
+            'baseProductEn' => (string)$r['name_en'],
+            'baseProductAr' => (string)$r['name_ar'],
+            'toneEn' => $isCustom ? ($isUploadedArtwork ? 'Custom Uploaded Artwork' : ($r['tone_en'] ?: 'Custom Studio Crop')) : ($r['tone_en'] ?: 'Default'),
+            'toneAr' => $isCustom ? ($isUploadedArtwork ? 'صورة مرفوعة مخصصة' : ($r['tone_ar'] ?: 'تخصيص الاستوديو')) : ($r['tone_ar'] ?: 'افتراضي'),
+            'swatch' => $r['swatch_hex'] ?: '#765338',
             'matId' => $r['material_id'] ? (int)$r['material_id'] : ($materials[0]['id'] ?? 1),
-            'rate' => $r['mat_rate'] !== null ? (float)$r['mat_rate'] : (float)$r['unit_price'],
-            'w' => (int)$r['width_cm'],
-            'h' => (int)$r['height_cm'],
-            'margin' => !empty($r['safety_margin']),
+            'rate' => $rate,
+            'w' => $w,
+            'h' => $h,
+            'margin' => $margin,
             'install' => !empty($r['include_install']),
-            'qty' => (int)$r['quantity'],
+            'qty' => $qty,
             'basePrice' => (float)$r['base_price'],
-            'img' => imgUrl((string)$rawImg, 500),
+            'img' => $imgResolved,
+            'fullImg' => $fullImgResolved,
             'note' => (string)($r['note'] ?? ''),
         ];
     }
@@ -131,26 +212,36 @@ function buildCartPayload(PDO $pdo, string $sessionId, float $promoRate = 0.0, s
     $savedNote = $note;
     if ($savedNote === '' && $items) {
         foreach ($items as $it) {
-            if ($it['note'] !== '') {
+            if (empty($it['isCustomDesign']) && $it['note'] !== '') {
                 $savedNote = $it['note'];
                 break;
             }
         }
     }
 
+    $couponInfo = gwGetAppliedCouponFromSession($pdo, $printSubtotal, $items);
+    $appliedCoupon = $couponInfo['coupon'];
+
     return [
         'ok' => true,
         'items' => $items,
         'materials' => $materials,
-        'promoRate' => $promoRate,
-        'promoCode' => $promoCode,
+        'promoCode' => $couponInfo['applied'] ? (string)$couponInfo['code'] : '',
+        'promoType' => ($couponInfo['applied'] && $appliedCoupon) ? (string)$appliedCoupon['discount_type'] : '',
+        'promoValue' => ($couponInfo['applied'] && $appliedCoupon) ? (float)$appliedCoupon['discount_amount'] : 0.0,
+        'promoLabelEn' => (string)$couponInfo['label_en'],
+        'promoLabelAr' => (string)$couponInfo['label_ar'],
+        'discountAmount' => $couponInfo['applied'] ? round((float)$couponInfo['discount']) : 0,
+        'printSubtotal' => round($printSubtotal),
         'note' => $savedNote,
     ];
 }
 
-$promoRate = (float)($_SESSION['gw_promo_rate'] ?? 0.0);
-$promoCode = (string)($_SESSION['gw_promo_code'] ?? '');
 $sessionNote = (string)($_SESSION['gw_cart_note'] ?? '');
+$waDigits = preg_replace('/[^0-9]/', '', gwSetting($pdo, 'whatsapp_number', '201000000000'));
+if ($waDigits === '') {
+    $waDigits = '201000000000';
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     header('Content-Type: application/json; charset=utf-8');
@@ -166,7 +257,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $pdo->prepare('UPDATE cart_items SET quantity = ? WHERE id = ? AND session_id = ?')->execute([$nextQty, $itemId, $sessionId]);
             recalculateCartRow($pdo, $itemId, $sessionId);
         }
-        echo json_encode(buildCartPayload($pdo, $sessionId, $promoRate, $promoCode, $sessionNote), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        echo json_encode(buildCartPayload($pdo, $sessionId, $sessionNote), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         exit;
     }
 
@@ -180,7 +271,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $pdo->prepare('UPDATE cart_items SET material_id = ?, unit_price = ? WHERE id = ? AND session_id = ?')->execute([(int)$mat['id'], (float)$mat['price_per_m2'], $itemId, $sessionId]);
             recalculateCartRow($pdo, $itemId, $sessionId);
         }
-        echo json_encode(buildCartPayload($pdo, $sessionId, $promoRate, $promoCode, $sessionNote), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        echo json_encode(buildCartPayload($pdo, $sessionId, $sessionNote), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         exit;
     }
 
@@ -191,7 +282,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $pdo->prepare('UPDATE cart_items SET include_install = ? WHERE id = ? AND session_id = ?')->execute([$install, $itemId, $sessionId]);
             recalculateCartRow($pdo, $itemId, $sessionId);
         }
-        echo json_encode(buildCartPayload($pdo, $sessionId, $promoRate, $promoCode, $sessionNote), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        echo json_encode(buildCartPayload($pdo, $sessionId, $sessionNote), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         exit;
     }
 
@@ -203,7 +294,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $pdo->prepare('UPDATE cart_items SET width_cm = ?, height_cm = ? WHERE id = ? AND session_id = ?')->execute([$w, $h, $itemId, $sessionId]);
             recalculateCartRow($pdo, $itemId, $sessionId);
         }
-        echo json_encode(buildCartPayload($pdo, $sessionId, $promoRate, $promoCode, $sessionNote), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        echo json_encode(buildCartPayload($pdo, $sessionId, $sessionNote), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         exit;
     }
 
@@ -212,7 +303,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         if ($itemId > 0) {
             $pdo->prepare('DELETE FROM cart_items WHERE id = ? AND session_id = ?')->execute([$itemId, $sessionId]);
         }
-        echo json_encode(buildCartPayload($pdo, $sessionId, $promoRate, $promoCode, $sessionNote), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        echo json_encode(buildCartPayload($pdo, $sessionId, $sessionNote), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         exit;
     }
 
@@ -228,24 +319,82 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $install = !empty($itemData['install']) ? 1 : 0;
             $qty = max(1, (int)($itemData['qty'] ?? 1));
             $type = (($itemData['type'] ?? 'wall') === 'kit') ? 'kit' : 'wall';
-            $rate = (float)($itemData['rate'] ?? 690);
+
+            // Authoritative server-side rate lookup
+            $rate = 690.0;
+            if ($type === 'kit') {
+                $pSt = $pdo->prepare('SELECT base_price FROM products WHERE id = ? LIMIT 1');
+                $pSt->execute([$pid]);
+                $rate = (float)($pSt->fetchColumn() ?: 250);
+            } elseif ($mid) {
+                $mSt = $pdo->prepare('SELECT price_per_m2 FROM materials WHERE id = ? LIMIT 1');
+                $mSt->execute([$mid]);
+                $rate = (float)($mSt->fetchColumn() ?: 690);
+            }
+
             $netArea = ($w * $h) / 10000;
             $billArea = $margin ? $netArea * 1.1 : $netArea;
             $totalPrice = $type === 'kit' ? round($rate * $qty, 2) : round($billArea * $rate * $qty + ($install ? $billArea * 120 * $qty : 0), 2);
 
-            $ins = $pdo->prepare('INSERT INTO cart_items (session_id, product_id, colorway_id, material_id, item_type, width_cm, height_cm, safety_margin, include_install, quantity, unit_price, total_price, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-            $ins->execute([$sessionId, $pid, $cid, $mid, $type, $w, $h, $margin, $install, $qty, $rate, $totalPrice, (string)($itemData['note'] ?? '')]);
+            $isCust = !empty($itemData['isCustomDesign']) ? 1 : 0;
+            $custCode = !empty($itemData['customDesignCode']) ? substr((string)$itemData['customDesignCode'], 0, 40) : null;
+            $custName = !empty($itemData['customDesignName']) ? substr((string)$itemData['customDesignName'], 0, 180) : null;
+            $custImg = !empty($itemData['customImagePath']) ? substr((string)$itemData['customImagePath'], 0, 255) : null;
+            $custCfg = !empty($itemData['customConfigJson']) ? (string)$itemData['customConfigJson'] : null;
+
+            $ins = $pdo->prepare('
+                INSERT INTO cart_items (
+                    session_id, product_id, colorway_id, material_id, item_type,
+                    is_custom_design, custom_design_code, custom_design_name, custom_image_path, custom_config_json,
+                    width_cm, height_cm, safety_margin, include_install, quantity, unit_price, total_price, note
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ');
+            $ins->execute([
+                $sessionId, $pid, $cid, $mid, $type,
+                $isCust, $custCode, $custName, $custImg, $custCfg,
+                $w, $h, $margin, $install, $qty, $rate, $totalPrice, (string)($itemData['note'] ?? '')
+            ]);
         }
-        echo json_encode(buildCartPayload($pdo, $sessionId, $promoRate, $promoCode, $sessionNote), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        echo json_encode(buildCartPayload($pdo, $sessionId, $sessionNote), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         exit;
     }
 
     if ($action === 'clear_cart') {
         $pdo->prepare('DELETE FROM cart_items WHERE session_id = ?')->execute([$sessionId]);
-        $_SESSION['gw_promo_rate'] = 0.0;
-        $_SESSION['gw_promo_code'] = '';
+        gwClearAppliedCoupon();
         $_SESSION['gw_cart_note'] = '';
-        echo json_encode(buildCartPayload($pdo, $sessionId, 0.0, '', ''), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        echo json_encode(buildCartPayload($pdo, $sessionId, ''), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        exit;
+    }
+
+    if ($action === 'add_to_cart') {
+        $pid = (int)($_POST['product_id'] ?? 0);
+        if ($pid > 0) {
+            $pStmt = $pdo->prepare('SELECT id, sku, base_price FROM products WHERE id = ? AND is_active = 1 LIMIT 1');
+            $pStmt->execute([$pid]);
+            $prod = $pStmt->fetch();
+            if ($prod) {
+                $isKit = ((string)($prod['sku'] ?? '') === 'GW-KIT');
+                $type = $isKit ? 'kit' : 'wall';
+                $w = $isKit ? 0 : 350;
+                $h = $isKit ? 0 : 260;
+
+                $cwRow = $pdo->prepare('SELECT id FROM product_colorways WHERE product_id = ? ORDER BY sort_order ASC, id ASC LIMIT 1');
+                $cwRow->execute([$pid]);
+                $cid = $cwRow->fetchColumn() ?: null;
+
+                $mRow = $pdo->query('SELECT id, price_per_m2 FROM materials ORDER BY sort_order ASC, id ASC LIMIT 1')->fetch();
+                $mid = $mRow ? (int)$mRow['id'] : null;
+                $rate = $isKit ? (float)$prod['base_price'] : ($mRow ? (float)$mRow['price_per_m2'] : (float)$prod['base_price']);
+                $netArea = ($w * $h) / 10000;
+                $billArea = $netArea * 1.1;
+                $totalPrice = $isKit ? round($rate, 2) : round($billArea * $rate, 2);
+
+                $ins = $pdo->prepare('INSERT INTO cart_items (session_id, product_id, colorway_id, material_id, item_type, width_cm, height_cm, safety_margin, include_install, quantity, unit_price, total_price) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, 1, ?, ?)');
+                $ins->execute([$sessionId, $pid, $cid, $mid, $type, $w, $h, $rate, $totalPrice]);
+            }
+        }
+        echo json_encode(buildCartPayload($pdo, $sessionId, $sessionNote), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         exit;
     }
 
@@ -279,38 +428,51 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $ins->execute([$sessionId, $pid, $cid, $mid, $cfg['type'], $cfg['w'], $cfg['h'], $cfg['install'], $rate, $totalPrice]);
             }
         }
-        echo json_encode(buildCartPayload($pdo, $sessionId, $promoRate, $promoCode, $sessionNote), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        echo json_encode(buildCartPayload($pdo, $sessionId, $sessionNote), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        exit;
+    }
+
+    if ($action === 'remove_promo') {
+        gwClearAppliedCoupon();
+        $payload = buildCartPayload($pdo, $sessionId, $sessionNote);
+        $payload['promoStatus'] = 'removed';
+        $payload['promoMessageEn'] = 'Coupon removed.';
+        $payload['promoMessageAr'] = 'تمت إزالة كود الخصم.';
+        echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         exit;
     }
 
     if ($action === 'apply_promo') {
         $code = strtoupper(trim((string)($_POST['code'] ?? '')));
         if ($code === '') {
-            $_SESSION['gw_promo_rate'] = 0.0;
-            $_SESSION['gw_promo_code'] = '';
-            echo json_encode(array_merge(buildCartPayload($pdo, $sessionId, 0.0, '', $sessionNote), ['promoStatus' => 'empty']));
+            gwClearAppliedCoupon();
+            $payload = buildCartPayload($pdo, $sessionId, $sessionNote);
+            $payload['promoStatus'] = 'empty';
+            $payload['promoMessageEn'] = 'Please enter a coupon code.';
+            $payload['promoMessageAr'] = 'يرجى إدخال كود الخصم.';
+            echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
             exit;
         }
-        $prStmt = $pdo->prepare('SELECT code, discount_rate FROM promo_codes WHERE code = ? AND is_active = 1 LIMIT 1');
-        $prStmt->execute([$code]);
-        $pr = $prStmt->fetch();
-        if ($pr) {
-            $_SESSION['gw_promo_rate'] = (float)$pr['discount_rate'];
-            $_SESSION['gw_promo_code'] = (string)$pr['code'];
-            echo json_encode(array_merge(buildCartPayload($pdo, $sessionId, (float)$pr['discount_rate'], (string)$pr['code'], $sessionNote), ['promoStatus' => 'valid']));
+        $basePayload = buildCartPayload($pdo, $sessionId, $sessionNote);
+        $check = gwValidateCoupon($pdo, $code, (float)$basePayload['printSubtotal'], $basePayload['items']);
+        if ($check['ok']) {
+            gwStoreAppliedCoupon($check['coupon']);
         } else {
-            $_SESSION['gw_promo_rate'] = 0.0;
-            $_SESSION['gw_promo_code'] = '';
-            echo json_encode(array_merge(buildCartPayload($pdo, $sessionId, 0.0, '', $sessionNote), ['promoStatus' => 'invalid']));
+            gwClearAppliedCoupon();
         }
+        $payload = buildCartPayload($pdo, $sessionId, $sessionNote);
+        $payload['promoStatus'] = (string)$check['status'];
+        $payload['promoMessageEn'] = (string)$check['message_en'];
+        $payload['promoMessageAr'] = (string)$check['message_ar'];
+        echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         exit;
     }
 
     if ($action === 'save_note') {
         $note = trim((string)($_POST['note'] ?? ''));
         $_SESSION['gw_cart_note'] = $note;
-        $pdo->prepare('UPDATE cart_items SET note = ? WHERE session_id = ?')->execute([$note, $sessionId]);
-        echo json_encode(buildCartPayload($pdo, $sessionId, $promoRate, $promoCode, $note), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $pdo->prepare('UPDATE cart_items SET note = ? WHERE session_id = ? AND COALESCE(is_custom_design, 0) = 0')->execute([$note, $sessionId]);
+        echo json_encode(buildCartPayload($pdo, $sessionId, $note), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         exit;
     }
 
@@ -319,9 +481,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 }
 
 $upsellRows = $pdo->query('
-    SELECT p.id, p.sku, p.slug, p.name_en, p.name_ar, p.base_price, p.detail_img,
-           c.name_en AS cat_en, c.name_ar AS cat_ar,
-           (SELECT pm.src FROM product_media pm WHERE pm.product_id = p.id AND pm.media_type = "img" ORDER BY pm.sort_order ASC, pm.id ASC LIMIT 1) AS main_img
+    SELECT p.*,
+           c.name_en AS cat_en, c.name_ar AS cat_ar, c.slug AS cat_slug,
+           (SELECT pm.src FROM product_media pm WHERE pm.product_id = p.id AND pm.media_type = "img" ORDER BY pm.sort_order ASC, pm.id ASC LIMIT 1) AS main_img,
+           (SELECT pm.src FROM product_media pm WHERE pm.product_id = p.id AND pm.media_type = "img" ORDER BY pm.sort_order ASC, pm.id ASC LIMIT 1 OFFSET 1) AS alt_img
     FROM products p
     JOIN categories c ON c.id = p.category_id
     WHERE p.is_active = 1 AND p.sku IN ("GW-KIT", "GW-3012", "GW-1088", "GW-4015")
@@ -330,9 +493,10 @@ $upsellRows = $pdo->query('
 
 if (!$upsellRows) {
     $upsellRows = $pdo->query('
-        SELECT p.id, p.sku, p.slug, p.name_en, p.name_ar, p.base_price, p.detail_img,
-               c.name_en AS cat_en, c.name_ar AS cat_ar,
-               (SELECT pm.src FROM product_media pm WHERE pm.product_id = p.id AND pm.media_type = "img" ORDER BY pm.sort_order ASC, pm.id ASC LIMIT 1) AS main_img
+        SELECT p.*,
+               c.name_en AS cat_en, c.name_ar AS cat_ar, c.slug AS cat_slug,
+               (SELECT pm.src FROM product_media pm WHERE pm.product_id = p.id AND pm.media_type = "img" ORDER BY pm.sort_order ASC, pm.id ASC LIMIT 1) AS main_img,
+               (SELECT pm.src FROM product_media pm WHERE pm.product_id = p.id AND pm.media_type = "img" ORDER BY pm.sort_order ASC, pm.id ASC LIMIT 1 OFFSET 1) AS alt_img
         FROM products p
         JOIN categories c ON c.id = p.category_id
         WHERE p.is_active = 1
@@ -340,7 +504,24 @@ if (!$upsellRows) {
     ')->fetchAll();
 }
 
-$initialPayload = buildCartPayload($pdo, $sessionId, $promoRate, $promoCode, $sessionNote);
+$upsellSwatches = [];
+if ($upsellRows) {
+    $upIds = array_map(static fn($r) => (int)$r['id'], $upsellRows);
+    $ph = implode(',', array_fill(0, count($upIds), '?'));
+    try {
+        $swStmt = $pdo->prepare("SELECT product_id, swatch_hex FROM product_colorways WHERE product_id IN ($ph) ORDER BY sort_order ASC, id ASC");
+        $swStmt->execute($upIds);
+        foreach ($swStmt->fetchAll() as $swRow) {
+            if (!empty($swRow['swatch_hex'])) {
+                $upsellSwatches[(int)$swRow['product_id']][] = (string)$swRow['swatch_hex'];
+            }
+        }
+    } catch (Throwable $e) {
+    }
+}
+
+$initialPayload = buildCartPayload($pdo, $sessionId, $sessionNote);
+$promoCode = (string)($initialPayload['promoCode'] ?? '');
 ?>
 <!doctype html>
 <html lang="en" dir="ltr">
@@ -410,10 +591,6 @@ img{display:block;max-width:100%}
 .cta-dark:hover{background:#765338}
 [dir="rtl"] .cta-dark{letter-spacing:0;text-transform:none}
 
-.addc{position:absolute;bottom:14px;inset-inline-end:14px;width:44px;height:44px;border-radius:50%;background:#FFFFFF;color:#1E1E1C;border:1px solid #E8E5DF;display:flex;align-items:center;justify-content:center;z-index:2;transition:transform .3s,background .2s,color .2s,border-color .2s,opacity .3s}
-.addc:hover{background:#1E1E1C;color:#FFFFFF;border-color:#1E1E1C;transform:scale(1.06)}
-@media (hover:hover){.addc{opacity:0;transform:translateY(8px)}.zoom:hover .addc{opacity:1;transform:none}}
-
 .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(20px);background:#1E1E1C;color:#FFFFFF;padding:12px 22px;border-radius:99px;font-size:13px;z-index:90;opacity:0;pointer-events:none;transition:all .3s;display:inline-flex;align-items:center;gap:14px}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0);pointer-events:auto}
 </style>
@@ -425,7 +602,7 @@ img{display:block;max-width:100%}
 <main class="max-w-[1400px] mx-auto px-5 py-10 sm:py-14">
 
   <div class="flex flex-wrap items-center justify-between gap-4 pb-8 border-b border-linen">
-    <div class="flex items-center gap-3 text-xs">
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs">
       <span class="inline-flex items-center gap-2 font-medium text-charcoal">
         <span class="w-5 h-5 rounded-full bg-charcoal text-white inline-flex items-center justify-center text-[10px]">1</span>
         <span data-ar="السلة">Cart</span>
@@ -519,10 +696,14 @@ img{display:block;max-width:100%}
 
       <div class="py-5 space-y-4 border-b border-linen">
         <div>
-          <label for="promoInput" class="block text-[11px] uppercase tracking-[.16em] text-umber mb-2" data-ar="كود الخصم">Promo Code</label>
+          <label for="promoInput" class="block text-[11px] uppercase tracking-[.16em] text-umber mb-2" data-ar="كود الخصم">Coupon Code</label>
           <div class="flex gap-2">
-            <input id="promoInput" type="text" value="<?= e($promoCode) ?>" placeholder="GRAY10" data-ar-ph="GRAY10" class="field-box uppercase tracking-[.08em]" dir="ltr">
-            <button id="applyPromoBtn" type="button" class="px-4 h-[44px] rounded-lg border border-charcoal text-[11px] uppercase tracking-[.14em] font-medium text-charcoal hover:bg-charcoal hover:text-white transition-colors shrink-0" data-ar="تطبيق">Apply</button>
+            <input id="promoInput" type="text" value="" autocomplete="off" placeholder="Enter coupon code" data-ar-ph="أدخل كود الخصم" class="field-box uppercase tracking-[.08em]" dir="ltr">
+            <button id="applyPromoBtn" type="button" class="px-4 h-[44px] rounded-lg border border-charcoal text-[11px] uppercase tracking-[.14em] font-medium text-charcoal hover:bg-charcoal hover:text-white transition-colors shrink-0 cursor-pointer" data-ar="تطبيق">Apply</button>
+          </div>
+          <div id="appliedCouponBar" class="hidden mt-2.5 flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-white border border-bronze/30 text-xs">
+            <span class="font-medium text-charcoal truncate"><b id="appliedCouponCode" class="text-bronze" dir="ltr"></b> <span id="appliedCouponLabel" class="text-umber ms-1"></span></span>
+            <button id="removePromoBtn" type="button" class="text-[11px] font-semibold text-[#B3261E] hover:underline shrink-0 cursor-pointer" data-ar="إزالة">Remove</button>
           </div>
           <p id="promoMsg" class="text-xs mt-1.5 min-h-[1rem] text-bronze"></p>
         </div>
@@ -546,7 +727,7 @@ img{display:block;max-width:100%}
           <span data-ar="إتمام الطلب">Proceed to Checkout</span>
           <span class="arrow">→</span>
         </a>
-        <a id="waCartBtn" href="https://wa.me/20000000000" target="_blank" rel="noopener" class="w-full h-[50px] inline-flex items-center justify-center gap-2.5 border border-charcoal bg-white text-charcoal text-[12px] tracking-[.15em] uppercase font-medium rounded-lg hover:bg-[#25D366] hover:border-[#25D366] hover:text-white transition-colors">
+        <a id="waCartBtn" href="https://wa.me/<?= e($waDigits) ?>" target="_blank" rel="noopener" class="w-full h-[50px] inline-flex items-center justify-center gap-2.5 border border-charcoal bg-white text-charcoal text-[12px] tracking-[.15em] uppercase font-medium rounded-lg hover:bg-[#25D366] hover:border-[#25D366] hover:text-white transition-colors">
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 21l1.5-4.5A8.5 8.5 0 1112 20.5a8.5 8.5 0 01-4-1z"/><path d="M9 8.5c0 3.5 3 6.5 6.5 6.5l1-1.5-2-1-1 .7a4 4 0 01-2-2l.7-1-1-2z" fill="currentColor"/></svg>
           <span data-ar="تأكيد عبر واتساب">Confirm via WhatsApp</span>
         </a>
@@ -582,46 +763,42 @@ img{display:block;max-width:100%}
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-5">
       <?php foreach ($upsellRows as $up): ?>
         <?php
-          $uImg = $up['main_img'] ?: $up['detail_img'];
-          $uKey = 'marble';
-          if ($up['sku'] === 'GW-KIT') $uKey = 'swatch';
-          elseif ($up['sku'] === 'GW-3012') $uKey = 'sahara';
-          elseif ($up['sku'] === 'GW-1088') $uKey = 'pines';
-          $isKit = ($up['sku'] === 'GW-KIT');
+          $up['main_img'] = $up['main_img'] ?: ($up['detail_img'] ?? '');
+          $up['alt_img'] = $up['alt_img'] ?: $up['main_img'];
+          gwRenderProductCard($up, [
+              'swatches' => $upsellSwatches[(int)$up['id']] ?? [],
+              'show_category' => true,
+          ]);
         ?>
-        <div class="zoom">
-          <div class="relative aspect-[4/5] overflow-hidden rounded-xl bg-cream">
-            <a href="product.php?slug=<?= e($up['slug']) ?>&id=<?= (int)$up['id'] ?>" class="block w-full h-full">
-              <img class="ph" src="<?= e(imgUrl((string)$uImg, 600)) ?>" alt="<?= e($up['name_en']) ?>" onerror="this.onerror=null;this.src='assets/wall-art-hires.jpg'">
-            </a>
-            <button type="button" class="addc" data-quick-add="<?= e($uKey) ?>" aria-label="Add <?= e($up['name_en']) ?>">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 5v14M5 12h14"/></svg>
-            </button>
-          </div>
-          <a href="product.php?slug=<?= e($up['slug']) ?>&id=<?= (int)$up['id'] ?>" class="block pt-3.5">
-            <span class="text-[11px] uppercase tracking-[.14em] text-bronze" data-ar="<?= e($up['cat_ar']) ?>"><?= e($up['cat_en']) ?></span>
-            <h3 class="font-serif text-xl leading-snug"><?= e($up['name_en']) ?></h3>
-            <?php if ($isKit): ?>
-              <b class="font-normal text-charcoal text-sm"><?= (int)round((float)$up['base_price']) ?> <span data-ar="جنيه">EGP</span></b>
-            <?php else: ?>
-              <b class="font-normal text-charcoal text-sm"><?= (int)round((float)$up['base_price']) ?> <span data-ar="جنيه/م²">EGP/m²</span></b>
-            <?php endif; ?>
-          </a>
-        </div>
       <?php endforeach; ?>
     </div>
   </section>
   <?php endif; ?>
 
-  <div id="emptyState" class="hidden py-24 text-center max-w-md mx-auto">
-    <p class="eyebrow" data-ar="سلة المشتريات">Your Cart</p>
-    <h2 class="font-serif text-4xl sm:text-5xl font-medium" data-ar="سلتك فارغة حالياً">Your cart is empty</h2>
-    <p class="mt-3 text-sm text-umber" data-ar="اختار من مجموعاتنا أو احسب مقاس جدارك في الاستوديو التفاعلي.">Choose from our collections or calculate your wall size in our studio.</p>
-    <div class="mt-8 flex flex-wrap justify-center gap-3">
-      <a href="products.php" class="cta-dark !w-auto px-8" data-ar="تصفح المجموعات">Browse Collections</a>
-      <a href="../index.php#calculator" class="h-[52px] inline-flex items-center justify-center border border-charcoal text-charcoal text-[12px] tracking-[.16em] uppercase font-medium px-7 rounded-lg hover:bg-charcoal hover:text-white transition-colors" data-ar="حاسبة الجدار">Wall Calculator</a>
-    </div>
-  </div>
+  <?php
+  gwRenderEmptyState([
+      'id'         => 'emptyState',
+      'hidden'     => true,
+      'class'      => 'my-10 max-w-2xl mx-auto',
+      'icon'       => 'cart',
+      'eyebrow_en' => 'Shopping Cart',
+      'eyebrow_ar' => 'سلة المشتريات',
+      'title_en'   => 'Your cart is waiting for something beautiful.',
+      'title_ar'   => 'سلتك بانتظار تصميم استثنائي.',
+      'desc_en'    => 'Explore our collection and find the perfect design for your space.',
+      'desc_ar'    => 'استكشف مجموعتنا واختر التصميم المثالي لمساحتك.',
+      'primary'    => [
+          'label_en' => 'Explore Products',
+          'label_ar' => 'تصفح المنتجات',
+          'href'     => gwUrl('pages/products.php'),
+      ],
+      'secondary'  => [
+          'label_en' => 'Custom Wall Studio',
+          'label_ar' => 'استوديو التصميم المخصص',
+          'href'     => gwUrl('pages/customize.php'),
+      ],
+  ]);
+  ?>
 
 </main>
 
@@ -636,11 +813,14 @@ var $=function(s,c){return(c||document).querySelector(s)};
 var $$=function(s,c){return Array.prototype.slice.call((c||document).querySelectorAll(s))};
 
 var initData=<?= json_encode($initialPayload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
+var waDigits=<?= json_encode($waDigits) ?>;
 var lang='en';
 var items=initData.items||[];
 var materials=initData.materials||[];
-var promoRate=Number(initData.promoRate||0);
 var promoCode=String(initData.promoCode||'');
+var promoLabelEn=String(initData.promoLabelEn||'');
+var promoLabelAr=String(initData.promoLabelAr||'');
+var discountAmount=Number(initData.discountAmount||0);
 var lastRemoved=null;
 var shownTotal=0,totalAnim=0;
 var noteTimer=null;
@@ -654,8 +834,10 @@ function postCart(payload,cb){
       if(d&&d.ok){
         items=d.items||[];
         if(Array.isArray(d.materials)&&d.materials.length)materials=d.materials;
-        if(typeof d.promoRate==='number')promoRate=d.promoRate;
-        if(typeof d.promoCode==='string')promoCode=d.promoCode;
+        promoCode=String(d.promoCode||'');
+        promoLabelEn=String(d.promoLabelEn||'');
+        promoLabelAr=String(d.promoLabelAr||'');
+        discountAmount=Number(d.discountAmount||0);
       }
       if(cb)cb(d);
     })
@@ -772,16 +954,48 @@ function render(){
       });
     }
 
+    var escHtml=function(s){
+      return String(s==null?'':s).replace(/[&<>"']/g,function(ch){
+        if(ch==='&')return '&amp;';
+        if(ch==='<')return '&lt;';
+        if(ch==='>')return '&gt;';
+        if(ch==='"')return '&quot;';
+        return '&#39;';
+      });
+    };
+    var customBadge='';
+    if(it.isCustomDesign){
+      customBadge='<div class="flex flex-wrap items-center gap-1.5 mb-1.5">'+
+        '<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-bronze/12 border border-bronze/30 text-[10px] uppercase tracking-[.12em] font-semibold text-bronze">'+(ar?'تصميم جدار مخصص':'Custom Wall Design')+'</span>'+
+        (it.customDesignCode?'<span class="inline-flex items-center px-2 py-0.5 rounded-full bg-cream border border-linen text-[10px] font-mono text-charcoal" dir="ltr">'+escHtml(it.customDesignCode)+'</span>':'')+
+        (it.isUploadedArtwork?'<span class="inline-flex items-center px-2 py-0.5 rounded-full bg-charcoal text-cream text-[10px] font-medium">'+(ar?'صورة مرفوعة':'Uploaded Artwork')+'</span>':'')+
+      '</div>';
+    }
+    var customMetaHtml='';
+    if(it.isCustomDesign){
+      var metaPieces=[];
+      if(it.zoomPct&&Number(it.zoomPct)!==100)metaPieces.push((ar?'تقريب: ':'Zoom: ')+Number(it.zoomPct)+'%');
+      if(it.customNotes)metaPieces.push((ar?'ملاحظة: ':'Note: ')+escHtml(it.customNotes));
+      if(it.fullImg&&it.isUploadedArtwork)metaPieces.push('<a href="'+escHtml(it.fullImg)+'" target="_blank" rel="noopener" class="text-bronze underline underline-offset-2">'+(ar?'معاينة الصورة المرفوعة':'View uploaded artwork')+'</a>');
+      if(metaPieces.length){
+        customMetaHtml='<p class="text-[11px] text-umber mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">'+metaPieces.join(' <span class="text-linen">·</span> ')+'</p>';
+      }
+    }
+    var marginTxt=it.margin?(ar?'هامش قص +١٠٪':'+10% safety margin'):(ar?'مقاس صافي بدون هامش':'Exact cut (no margin)');
+
     html+='<article class="cart-item" data-id="'+it.id+'">'+
-      '<a href="'+it.url+'" class="block aspect-[4/5] overflow-hidden rounded-xl bg-cream zoom">'+
-        '<img class="ph" src="'+it.img+'" alt="'+name+'" onerror="this.onerror=null;this.src=\'assets/wall-art-hires.jpg\'">'+
+      '<a href="'+(it.isCustomDesign&&it.isUploadedArtwork?escHtml(it.fullImg||it.img):escHtml(it.url))+'"'+(it.isCustomDesign&&it.isUploadedArtwork?' target="_blank" rel="noopener"':'')+' class="block aspect-[4/5] overflow-hidden rounded-xl bg-cream zoom relative">'+
+        '<img class="ph" src="'+escHtml(it.img)+'" alt="'+escHtml(name)+'" onerror="this.onerror=null;this.src=\'../assets/wall-art-hires.jpg\'">'+
+        (it.isCustomDesign?'<span class="absolute top-2 start-2 px-2 py-0.5 rounded-full bg-charcoal/85 text-cream text-[9px] uppercase tracking-[.12em]">'+(ar?'مخصص':'Custom')+'</span>':'')+
       '</a>'+
       '<div class="flex flex-col justify-between gap-4 min-w-0">'+
         '<div class="flex flex-wrap items-start justify-between gap-3">'+
-          '<div>'+
-            '<span class="text-[11px] uppercase tracking-[.16em] text-taupe block">'+it.sku+'</span>'+
-            '<h3 class="font-serif text-2xl sm:text-[26px] font-medium leading-tight mt-0.5"><a href="'+it.url+'" class="hover:text-bronze transition-colors">'+name+'</a></h3>'+
-            (it.type==='wall'?'<span class="inline-flex items-center gap-1.5 text-xs text-umber mt-1"><i class="w-2.5 h-2.5 rounded-full inline-block border border-black/15" style="background:'+it.swatch+'"></i>'+tone+'</span>':'<span class="text-xs text-umber block mt-1">'+(ar?'٤ عينات خامات أوروبية':'4 European material samples')+'</span>')+
+          '<div class="min-w-0">'+
+            customBadge+
+            '<span class="text-[11px] uppercase tracking-[.16em] text-taupe block">'+escHtml(it.sku)+'</span>'+
+            '<h3 class="font-serif text-2xl sm:text-[26px] font-medium leading-tight mt-0.5"><a href="'+escHtml(it.url)+'" class="hover:text-bronze transition-colors">'+escHtml(name)+'</a></h3>'+
+            (it.type==='wall'?'<span class="inline-flex items-center gap-1.5 text-xs text-umber mt-1"><i class="w-2.5 h-2.5 rounded-full inline-block border border-black/15" style="background:'+escHtml(it.swatch)+'"></i>'+escHtml(tone)+'</span>':'<span class="text-xs text-umber block mt-1">'+(ar?'٤ عينات خامات أوروبية':'4 European material samples')+'</span>')+
+            customMetaHtml+
           '</div>'+
           '<div class="text-end">'+
             '<b class="font-serif text-2xl sm:text-[28px] font-medium block leading-none text-charcoal" dir="ltr">'+c.printCost.toLocaleString()+' <span class="text-xs font-sans text-umber">'+cur+'</span></b>'+
@@ -797,7 +1011,7 @@ function render(){
                 '<span class="text-taupe text-xs">×</span>'+
                 '<div class="dim-pill"><span>H</span><input type="number" min="50" max="800" value="'+it.h+'" data-dim="h" data-id="'+it.id+'" aria-label="Height cm"><span>cm</span></div>'+
               '</div>'+
-              '<span class="text-xs text-taupe">'+(c.mat.rate||it.rate)+' '+cur+'/m² · '+(ar?'هامش قص +١٠٪':'+10% margin')+'</span>'+
+              '<span class="text-xs text-taupe">'+(c.mat.rate||it.rate)+' '+cur+'/m² · '+marginTxt+'</span>'+
             '</div>'+
             '<div class="flex flex-wrap items-center gap-1.5">'+matChoices+'</div>'+
           '</div>'
@@ -829,9 +1043,20 @@ function render(){
   list.innerHTML=html;
 
   var instFinal=freeInstall?0:rawInst;
-  var discount=Math.round(sub*promoRate);
+  var discount=promoCode?Math.min(sub,Math.max(0,Math.round(discountAmount))):0;
   var grand=Math.max(0,sub+instFinal-discount);
   var note=$('#orderNote')?$('#orderNote').value.trim():'';
+
+  var appliedBar=$('#appliedCouponBar');
+  if(appliedBar){
+    if(promoCode&&discount>0){
+      appliedBar.classList.remove('hidden');
+      if($('#appliedCouponCode'))$('#appliedCouponCode').textContent=promoCode;
+      if($('#appliedCouponLabel'))$('#appliedCouponLabel').textContent='('+(ar?promoLabelAr:promoLabelEn)+')';
+    }else{
+      appliedBar.classList.add('hidden');
+    }
+  }
 
   $('#topArea').textContent=totalArea.toFixed(1)+' m²';
   $('#topPanels').textContent=totalPanels;
@@ -862,7 +1087,7 @@ function render(){
     '\n'+(ar?'الإجمالي التقديري: ':'Estimated Total: ')+grand.toLocaleString()+' '+cur+
     (promoCode?' ('+promoCode+')':'')+
     (note?'\n'+(ar?'ملاحظة: ':'Note: ')+note:'');
-  $('#waCartBtn').href='https://wa.me/20000000000?text='+encodeURIComponent(waMsg);
+  $('#waCartBtn').href='https://wa.me/'+waDigits+'?text='+encodeURIComponent(waMsg);
 }
 
 $('#cartList').addEventListener('click',function(e){
@@ -920,6 +1145,20 @@ $('#orderNote').addEventListener('input',function(){
   },350);
 });
 
+$$('#upsellSec [data-add]').forEach(function(btn){
+  btn.addEventListener('click',function(e){
+    e.preventDefault();
+    e.stopPropagation();
+    var pid=Number(btn.getAttribute('data-add'))||0;
+    if(!pid)return;
+    postCart({action:'add_to_cart',product_id:pid},function(){
+      render();
+      showToast(lang==='ar'?'تمت الإضافة إلى السلة ✓':'Added to cart ✓',false);
+      if(typeof window.gwTrack==='function'){window.gwTrack('add_to_cart',{item_id:pid});}
+    });
+  });
+});
+
 $$('[data-quick-add]').forEach(function(btn){
   btn.addEventListener('click',function(){
     var k=btn.getAttribute('data-quick-add');
@@ -946,15 +1185,32 @@ $('#applyPromoBtn').addEventListener('click',function(){
   var ar=lang==='ar',msg=$('#promoMsg');
   postCart({action:'apply_promo',code:v},function(d){
     if(d&&d.promoStatus==='valid'){
-      msg.textContent=ar?'تم تطبيق الكود بنجاح ✓':'Promo code applied ✓';
+      msg.className='text-xs mt-1.5 min-h-[1rem] text-emerald-700';
+      msg.textContent=ar?(d.promoMessageAr||'تم تطبيق الكود بنجاح'):(d.promoMessageEn||'Coupon applied');
+      $('#promoInput').value='';
     }else if(d&&d.promoStatus==='empty'){
-      msg.textContent='';
+      msg.className='text-xs mt-1.5 min-h-[1rem] text-umber';
+      msg.textContent=ar?(d.promoMessageAr||'يرجى إدخال كود الخصم.'):(d.promoMessageEn||'Please enter a coupon code.');
     }else{
-      msg.textContent=ar?'كود غير صالح. جرب GRAY10':'Invalid code. Try GRAY10';
+      msg.className='text-xs mt-1.5 min-h-[1rem] text-[#B3261E]';
+      msg.textContent=ar?(d&&d.promoMessageAr?d.promoMessageAr:'كود الخصم غير صالح.'):(d&&d.promoMessageEn?d.promoMessageEn:'Invalid coupon code.');
     }
     render();
   });
 });
+
+var remPromoBtn=$('#removePromoBtn');
+if(remPromoBtn){
+  remPromoBtn.addEventListener('click',function(){
+    var ar=lang==='ar',msg=$('#promoMsg');
+    postCart({action:'remove_promo'},function(d){
+      $('#promoInput').value='';
+      msg.className='text-xs mt-1.5 min-h-[1rem] text-umber';
+      msg.textContent=ar?(d&&d.promoMessageAr?d.promoMessageAr:'تمت إزالة كود الخصم.'):(d&&d.promoMessageEn?d.promoMessageEn:'Coupon removed.');
+      render();
+    });
+  });
+}
 
 $$('[data-ar]').forEach(function(el){el.setAttribute('data-en',el.innerHTML)});
 $$('[data-ar-ph]').forEach(function(el){el.setAttribute('data-en-ph',el.getAttribute('placeholder'))});

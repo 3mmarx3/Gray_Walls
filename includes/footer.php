@@ -95,10 +95,18 @@ $gwTiktok = $gwSet['tiktok_url'] ?? '#';
     <div class="max-w-[1400px] mx-auto px-5 py-5 flex flex-col md:flex-row justify-between items-center gap-4 text-[12px] text-[#878073]">
       <img src="<?= e(gwUrl('logo/gray-walls-logo-cream.svg')) ?>" alt="Gray Walls" class="h-10 w-auto">
       <div class="flex gap-3">
+        <?php if (trim((string)$gwInsta) !== '' && trim((string)$gwInsta) !== '#'): ?>
         <a class="soc" href="<?= e($gwInsta) ?>" target="_blank" rel="noopener" aria-label="Instagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".8" fill="currentColor"/></svg></a>
-        <a class="soc" href="<?= e($gwFb ?: '#') ?>" aria-label="Facebook"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M14 8V6.5c0-.8.3-1.2 1.3-1.2H17V2h-2.6C11.6 2 10 3.7 10 6.2V8H8v3.3h2V22h4V11.3h2.7L17 8z"/></svg></a>
-        <a class="soc" href="<?= e($gwTiktok ?: '#') ?>" aria-label="TikTok"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M16.5 2h-3.2v12.4a2.6 2.6 0 11-2.6-2.6c.3 0 .5 0 .8.1V8.6a5.8 5.8 0 105 5.8V8.2a7 7 0 004 1.3V6.3a4 4 0 01-4-4.3z"/></svg></a>
+        <?php endif; ?>
+        <?php if (trim((string)$gwFb) !== '' && trim((string)$gwFb) !== '#'): ?>
+        <a class="soc" href="<?= e($gwFb) ?>" target="_blank" rel="noopener" aria-label="Facebook"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M14 8V6.5c0-.8.3-1.2 1.3-1.2H17V2h-2.6C11.6 2 10 3.7 10 6.2V8H8v3.3h2V22h4V11.3h2.7L17 8z"/></svg></a>
+        <?php endif; ?>
+        <?php if (trim((string)$gwTiktok) !== '' && trim((string)$gwTiktok) !== '#'): ?>
+        <a class="soc" href="<?= e($gwTiktok) ?>" target="_blank" rel="noopener" aria-label="TikTok"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M16.5 2h-3.2v12.4a2.6 2.6 0 11-2.6-2.6c.3 0 .5 0 .8.1V8.6a5.8 5.8 0 105 5.8V8.2a7 7 0 004 1.3V6.3a4 4 0 01-4-4.3z"/></svg></a>
+        <?php endif; ?>
+        <?php if ($gwWhatsappNum !== ''): ?>
         <a class="soc" href="https://wa.me/<?= e($gwWhatsappNum) ?>" target="_blank" rel="noopener" aria-label="WhatsApp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 21l1.5-4.5A8.5 8.5 0 1112 20.5a8.5 8.5 0 01-4-1z"/><path d="M9 8.5c0 3.5 3 6.5 6.5 6.5l1-1.5-2-1-1 .7a4 4 0 01-2-2l.7-1-1-2z" fill="currentColor"/></svg></a>
+        <?php endif; ?>
       </div>
       <span class="flex items-center gap-5">© <span id="year"><?= date('Y') ?></span> Gray Walls<a href="<?= e(gwUrl('pages/about.php')) ?>" class="hover:text-[#F4F0E9]" data-ar="الخصوصية">Privacy</a><a href="<?= e(gwUrl('pages/contact.php')) ?>" class="hover:text-[#F4F0E9]" data-ar="الشروط">Terms</a><a href="#top" class="top" aria-label="Back to top"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></a></span>
     </div>
@@ -139,7 +147,7 @@ $gwTiktok = $gwSet['tiktok_url'] ?? '#';
   onScroll();
 
   var menuBtn=$('#menuBtn'), menu=$('#mobileMenu');
-  if(menuBtn && menu){
+  if(!window.__gwNavbarDrawersBound && menuBtn && menu){
     menuBtn.addEventListener('click', function(){
       var open = menu.classList.toggle('hidden') === false;
       menuBtn.setAttribute('aria-expanded', String(open));
@@ -148,11 +156,18 @@ $gwTiktok = $gwSet['tiktok_url'] ?? '#';
   }
 
   var sr=$('#search'), si=$('#searchIn'), sb=$('#searchBtn'), sx=$('#searchX');
-  function openS(){ if(!sr)return; sr.classList.add('open'); setTimeout(function(){ if(si)si.focus(); }, 50); }
-  function closeS(){ if(!sr)return; sr.classList.remove('open'); }
-  if(sb) sb.addEventListener('click', openS);
-  if(sx) sx.addEventListener('click', closeS);
-  if(sr) sr.addEventListener('click', function(e){ if(e.target===sr) closeS(); });
+  if (!window.__gwNavbarDrawersBound) {
+    function openS(){ if(!sr)return; sr.classList.add('open'); setTimeout(function(){ if(si)si.focus(); }, 50); }
+    function closeS(){ if(!sr)return; sr.classList.remove('open'); }
+    if(sb) sb.addEventListener('click', openS);
+    if(sx) sx.addEventListener('click', closeS);
+    if(sr) sr.addEventListener('click', function(e){ if(e.target===sr) closeS(); });
+    document.addEventListener('keydown', function(e){ if(e.key==='Escape') closeS(); });
+    var cartBtn=$('#cartBtn');
+    if(cartBtn){
+      cartBtn.addEventListener('click', function(){ location.href = <?= json_encode(gwUrl('pages/cart.php')) ?>; });
+    }
+  }
   if(si) si.addEventListener('keydown', function(e){
     if(e.key==='Enter'){
       e.preventDefault();
@@ -161,12 +176,6 @@ $gwTiktok = $gwSet['tiktok_url'] ?? '#';
       location.href = q ? (base + '?q=' + encodeURIComponent(q)) : base;
     }
   });
-  document.addEventListener('keydown', function(e){ if(e.key==='Escape') closeS(); });
-
-  var cartBtn=$('#cartBtn');
-  if(cartBtn){
-    cartBtn.addEventListener('click', function(){ location.href = <?= json_encode(gwUrl('pages/cart.php')) ?>; });
-  }
 
   function fb(im){
     var sp=document.createElement('span'); sp.className='logo-fb'; sp.textContent='Gray Walls';

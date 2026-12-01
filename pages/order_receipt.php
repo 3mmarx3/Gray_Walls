@@ -26,9 +26,8 @@ if (!$dbLoaded || !isset($pdo)) {
     exit('Database configuration file not found.');
 }
 
-function e(?string $v): string {
-    return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
-}
+require_once __DIR__ . '/../includes/bootstrap.php';
+require_once __DIR__ . '/../includes/custom_design_service.php';
 
 $orderRef = trim((string)($_GET['order'] ?? ''));
 
@@ -55,11 +54,17 @@ if ($orderRef !== '') {
 
 $order = $stmt->fetch();
 if (!$order) {
-    http_response_code(404);
-    exit('Order receipt not found.');
+    gwRenderErrorPage(404, 'Order receipt not found.', 'We could not locate an order matching this reference number. Please verify the order code or contact our studio.');
 }
 
-$itemStmt = $pdo->prepare('SELECT * FROM order_items WHERE order_id = ? ORDER BY id ASC');
+$itemStmt = $pdo->prepare('
+    SELECT oi.*, p.detail_img,
+           (SELECT pm.src FROM product_media pm WHERE pm.product_id = oi.product_id AND pm.media_type = "img" ORDER BY pm.sort_order ASC, pm.id ASC LIMIT 1) AS media_img
+    FROM order_items oi
+    LEFT JOIN products p ON p.id = oi.product_id
+    WHERE oi.order_id = ?
+    ORDER BY oi.id ASC
+');
 $itemStmt->execute([(int)$order['id']]);
 $orderItems = $itemStmt->fetchAll();
 
@@ -75,6 +80,7 @@ $pmEn = (string)($order['pm_en'] ?: $order['payment_method']);
 $pmAr = (string)($order['pm_ar'] ?: $order['payment_method']);
 $pmAccount = (string)($order['pm_account'] ?? '');
 $receiptPath = (string)($order['receipt_path'] ?? '');
+$receiptUrl = $receiptPath !== '' ? gwUrl($receiptPath) : '';
 $isPdfReceipt = $receiptPath !== '' && strtolower(pathinfo($receiptPath, PATHINFO_EXTENSION)) === 'pdf';
 $isDepositPlan = (($order['payment_option'] ?? 'deposit') === 'deposit');
 
@@ -226,9 +232,9 @@ img{display:block;max-width:100%}
       <?php if (!empty($order['wall_notes'])): ?>
         <div class="flex justify-between gap-4 py-1"><span class="text-umber" data-ar="ملاحظات الجدار">Wall Notes</span><span class="text-charcoal text-end"><?= e((string)$order['wall_notes']) ?></span></div>
       <?php endif; ?>
-      <?php if ($receiptPath !== ''): ?>
+      <?php if ($receiptUrl !== ''): ?>
         <div class="pt-2">
-          <a href="<?= e($receiptPath) ?>" target="_blank" rel="noopener" class="inline-flex items-center gap-2 text-xs font-medium text-bronze underline underline-offset-4" data-ar="فتح إيصال التحويل المرفوع">View Uploaded Payment Receipt</a>
+          <a href="<?= e($receiptUrl) ?>" target="_blank" rel="noopener" class="inline-flex items-center gap-2 text-xs font-medium text-bronze underline underline-offset-4" data-ar="فتح إيصال التحويل المرفوع">View Uploaded Payment Receipt</a>
         </div>
       <?php endif; ?>
     </div>
@@ -248,11 +254,41 @@ img{display:block;max-width:100%}
           </tr>
         </thead>
         <tbody class="divide-y divide-linen">
-          <?php foreach ($orderItems as $oi): ?>
+          <?php foreach ($orderItems as $oi):
+            $oiIsCustom = !empty($oi['is_custom_design']);
+            $oiCfg = gwParseCustomConfig($oi['custom_config_json'] ?? null, $oi['item_note'] ?? null);
+            $oiImg = gwResolveCustomPreviewImg($oi, 400);
+            $oiFullImg = gwResolveCustomPreviewImg($oi, 1400);
+            $oiHasUpload = !empty($oi['custom_image_path']) || !empty($oiCfg['is_uploaded_artwork']);
+            $oiZoom = (int)($oiCfg['zoom_pct'] ?? 100);
+            $oiCustomNote = trim((string)($oiCfg['notes'] ?? ''));
+          ?>
             <tr>
               <td class="py-4 pe-4">
-                <b class="font-serif text-lg font-normal text-charcoal block" data-ar="<?= e((string)$oi['product_name_ar']) ?>"><?= e((string)$oi['product_name_en']) ?></b>
-                <span class="text-[11px] text-taupe" dir="ltr"><?= e((string)$oi['sku']) ?></span>
+                <div class="flex items-start gap-3">
+                  <a href="<?= e($oiFullImg) ?>" target="_blank" rel="noopener" class="w-12 h-14 rounded-lg overflow-hidden bg-cream border border-linen shrink-0 block">
+                    <img src="<?= e($oiImg) ?>" alt="<?= e((string)$oi['product_name_en']) ?>" class="w-full h-full object-cover">
+                  </a>
+                  <div class="min-w-0">
+                    <?php if ($oiIsCustom): ?>
+                      <div class="flex flex-wrap items-center gap-1 mb-1">
+                        <span class="inline-block px-2 py-0.5 rounded-full bg-bronze/15 text-bronze text-[9px] uppercase tracking-[.12em] font-semibold" data-ar="تصميم مخصص">Custom Wall Design</span>
+                        <?php if (!empty($oi['custom_design_code'])): ?>
+                          <span class="text-[10px] font-mono text-charcoal bg-cream border border-linen px-1.5 py-0.5 rounded" dir="ltr"><?= e((string)$oi['custom_design_code']) ?></span>
+                        <?php endif; ?>
+                      </div>
+                    <?php endif; ?>
+                    <b class="font-serif text-lg font-normal text-charcoal block" data-ar="<?= e((string)$oi['product_name_ar']) ?>"><?= e((string)$oi['product_name_en']) ?></b>
+                    <span class="text-[11px] text-taupe block" dir="ltr"><?= e((string)$oi['sku']) ?><?= $oiHasUpload ? ' · Uploaded Artwork' : '' ?></span>
+                    <?php if ($oiIsCustom && ($oiZoom !== 100 || $oiCustomNote !== '')): ?>
+                      <span class="text-[11px] text-umber block mt-0.5">
+                        <?= $oiZoom !== 100 ? ('Zoom: ' . $oiZoom . '%') : '' ?>
+                        <?= ($oiZoom !== 100 && $oiCustomNote !== '') ? ' · ' : '' ?>
+                        <?= $oiCustomNote !== '' ? ('Note: ' . e($oiCustomNote)) : '' ?>
+                      </span>
+                    <?php endif; ?>
+                  </div>
+                </div>
               </td>
               <td class="py-4 px-4 text-xs text-umber">
                 <span data-ar="<?= e((string)$oi['tone_ar']) ?>"><?= e((string)$oi['tone_en']) ?></span> ·
@@ -261,6 +297,7 @@ img{display:block;max-width:100%}
               <td class="py-4 px-4 text-xs text-charcoal" dir="ltr">
                 <?php if (($oi['item_type'] ?? 'wall') === 'wall'): ?>
                   <?= (int)$oi['width_cm'] ?>×<?= (int)$oi['height_cm'] ?> cm · <?= number_format((float)$oi['bill_area'], 2) ?> m² · <?= (int)$oi['panels'] ?> panels
+                  <?= isset($oi['safety_margin']) ? (!empty($oi['safety_margin']) ? ' · +10% margin' : ' · Exact cut') : '' ?>
                   <?= !empty($oi['include_install']) ? ' · +Install' : '' ?>
                 <?php else: ?>
                   Sample Kit
@@ -282,14 +319,14 @@ img{display:block;max-width:100%}
         <p data-ar="• التوصيل خلال ٣–٥ أيام عمل لجميع المحافظات داخل أنبوب مقوى.">• Delivery takes 3–5 business days nationwide in a protective tube.</p>
       </div>
 
-      <?php if ($receiptPath !== ''): ?>
+      <?php if ($receiptUrl !== ''): ?>
         <div class="pt-2">
           <span class="text-xs uppercase tracking-[.16em] text-bronze font-semibold block mb-3" data-ar="إيصال التحويل المرفق">Uploaded Payment Receipt</span>
           <?php if ($isPdfReceipt): ?>
-            <a href="<?= e($receiptPath) ?>" target="_blank" rel="noopener" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-charcoal text-xs font-medium text-charcoal hover:bg-charcoal hover:text-white transition-colors" data-ar="فتح ملف الإيصال (PDF)">Open Receipt PDF</a>
+            <a href="<?= e($receiptUrl) ?>" target="_blank" rel="noopener" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-charcoal text-xs font-medium text-charcoal hover:bg-charcoal hover:text-white transition-colors" data-ar="فتح ملف الإيصال (PDF)">Open Receipt PDF</a>
           <?php else: ?>
-            <a href="<?= e($receiptPath) ?>" target="_blank" rel="noopener" class="block max-w-xs overflow-hidden rounded-xl border border-linen bg-cream">
-              <img src="<?= e($receiptPath) ?>" alt="Payment Receipt" class="w-full h-auto object-contain">
+            <a href="<?= e($receiptUrl) ?>" target="_blank" rel="noopener" class="block max-w-xs overflow-hidden rounded-xl border border-linen bg-cream">
+              <img src="<?= e($receiptUrl) ?>" alt="Payment Receipt" class="w-full h-auto object-contain">
             </a>
           <?php endif; ?>
         </div>
@@ -330,8 +367,9 @@ img{display:block;max-width:100%}
     </div>
   </div>
 
+<?php $gwWaRcpt = preg_replace('/[^0-9]/', '', gwSetting($pdo, 'whatsapp_number', '201000000000')) ?: '201000000000'; ?>
   <div class="no-print mt-10 pt-7 border-t border-linen flex flex-wrap items-center justify-between gap-4">
-    <a id="waReceiptLink" href="https://wa.me/20000000000?text=<?= rawurlencode($waTextEn) ?>" target="_blank" rel="noopener" class="cta-dark" data-ar="إرسال الإيصال وطلب البروفة على واتساب">Send Proof Request on WhatsApp</a>
+    <a id="waReceiptLink" href="https://wa.me/<?= e($gwWaRcpt) ?>?text=<?= rawurlencode($waTextEn) ?>" target="_blank" rel="noopener" class="cta-dark" data-ar="إرسال الإيصال وطلب البروفة على واتساب">Send Proof Request on WhatsApp</a>
     <a href="products.php" class="h-12 px-6 rounded-[8px] border border-charcoal text-xs uppercase tracking-[.15em] font-medium text-charcoal hover:bg-charcoal hover:text-white inline-flex items-center transition-colors" data-ar="العودة للتصاميم">Back to Murals</a>
   </div>
 
@@ -351,7 +389,7 @@ function setLang(l){
   var ar=l==='ar';
   document.documentElement.lang=l;document.documentElement.dir=ar?'rtl':'ltr';
   $$('[data-ar]').forEach(function(el){el.innerHTML=el.getAttribute(ar?'data-ar':'data-en')});
-  if($('#waReceiptLink'))$('#waReceiptLink').href='https://wa.me/20000000000?text='+encodeURIComponent(ar?waAr:waEn);
+  if($('#waReceiptLink'))$('#waReceiptLink').href='https://wa.me/'+<?= json_encode($gwWaRcpt) ?>+'?text='+encodeURIComponent(ar?waAr:waEn);
 }
 
 var saved=null;try{saved=localStorage.getItem('gw-lang')}catch(e){}

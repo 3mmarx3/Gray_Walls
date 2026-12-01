@@ -175,19 +175,22 @@ if ($page > $totalPages) {
 }
 
 $sqlOrders = "
-    SELECT o.*, pm.name_en AS pm_en, pm.name_ar AS pm_ar
+    SELECT o.*, pm.name_en AS pm_en, pm.name_ar AS pm_ar,
+           (SELECT COUNT(*) FROM order_items oi WHERE oi.order_id = o.id) AS total_items_count,
+           (SELECT SUM(CASE WHEN COALESCE(oi.is_custom_design, 0) = 1 THEN 1 ELSE 0 END) FROM order_items oi WHERE oi.order_id = o.id) AS custom_items_count
     FROM orders o
     LEFT JOIN payment_methods pm ON pm.code = o.payment_method
     $where
     ORDER BY o.id DESC
-    LIMIT :lim OFFSET :off
+    LIMIT ? OFFSET ?
 ";
 $stmtOrders = $pdo->prepare($sqlOrders);
-foreach ($params as $idx => $val) {
-    $stmtOrders->bindValue($idx + 1, $val, PDO::PARAM_STR);
+$bindIdx = 1;
+foreach ($params as $val) {
+    $stmtOrders->bindValue($bindIdx++, $val, PDO::PARAM_STR);
 }
-$stmtOrders->bindValue(':lim', $limit, PDO::PARAM_INT);
-$stmtOrders->bindValue(':off', $offset, PDO::PARAM_INT);
+$stmtOrders->bindValue($bindIdx++, $limit, PDO::PARAM_INT);
+$stmtOrders->bindValue($bindIdx++, $offset, PDO::PARAM_INT);
 $stmtOrders->execute();
 $orders = $stmtOrders->fetchAll();
 
@@ -246,7 +249,7 @@ body { font-family: 'Cairo', sans-serif; }
             <h2 class="font-display text-4xl font-black text-black mb-1">Orders</h2>
             <p class="text-sm text-gray-500 font-bold">Manage and track Gray Walls customer orders</p>
         </div>
-        <a href="../../admin_payments.php" class="h-11 px-5 inline-flex items-center justify-center gap-2 bg-black text-white text-xs font-bold hover:bg-gray-800 transition-colors">
+        <a href="admin_payments.php" class="h-11 px-5 inline-flex items-center justify-center gap-2 bg-black text-white text-xs font-bold hover:bg-gray-800 transition-colors">
             <i class="fa-solid fa-receipt"></i> Receipts & Deposits
         </a>
     </div>
@@ -283,7 +286,7 @@ body { font-family: 'Cairo', sans-serif; }
             <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
                 <div>
                     <h3 class="font-display text-2xl font-black text-black">Orders History</h3>
-                    <p class="text-xs text-gray-400 font-bold mt-1">Click on any order row to open receipt & full breakdown</p>
+                    <p class="text-xs text-gray-400 font-bold mt-1">Click on any order row to open full order &amp; custom wall design details</p>
                 </div>
             </div>
 
@@ -334,10 +337,19 @@ body { font-family: 'Cairo', sans-serif; }
                             $oid = (int)$row['id'];
                             $ordNum = (string)($row['order_number'] ?? ('#' . $oid));
                             $phoneClean = preg_replace('/[^0-9]/', '', (string)($row['phone'] ?? ''));
+                            $customItemsCount = (int)($row['custom_items_count'] ?? 0);
+                            $totalItemsCount = (int)($row['total_items_count'] ?? 0);
                         ?>
-                        <tr data-href="../../order_receipt.php?order=<?= rawurlencode($ordNum) ?>" class="bg-white hover:bg-[#f0eeea] transition-colors cursor-pointer">
+                        <tr data-href="order_details.php?id=<?= $oid ?>" class="bg-white hover:bg-[#f0eeea] transition-colors cursor-pointer">
                             <td class="py-6 px-4 border-b border-gray-100 align-middle">
-                                <a href="../../order_receipt.php?order=<?= rawurlencode($ordNum) ?>" class="block font-black text-black whitespace-nowrap hover:underline"><?= e($ordNum) ?></a>
+                                <a href="order_details.php?id=<?= $oid ?>" class="block font-black text-black whitespace-nowrap hover:underline"><?= e($ordNum) ?></a>
+                                <?php if ($customItemsCount > 0): ?>
+                                    <span class="inline-flex items-center gap-1 mt-1.5 px-2 py-0.5 bg-[#765338]/10 border border-[#765338]/30 text-[#765338] text-[10px] font-extrabold uppercase tracking-wide whitespace-nowrap">
+                                        <i class="fa-solid fa-wand-magic-sparkles text-[9px]"></i> Custom Design (<?= $customItemsCount ?>)
+                                    </span>
+                                <?php elseif ($totalItemsCount > 0): ?>
+                                    <span class="block mt-1 text-[11px] font-bold text-gray-400 whitespace-nowrap"><?= $totalItemsCount ?> item(s)</span>
+                                <?php endif; ?>
                             </td>
 
                             <td class="py-6 px-4 border-b border-gray-100 align-middle">
@@ -363,6 +375,11 @@ body { font-family: 'Cairo', sans-serif; }
 
                             <td class="py-6 px-4 border-b border-gray-100 align-middle">
                                 <div class="flex items-center justify-center gap-1.5">
+                                    <a href="order_details.php?id=<?= $oid ?>" title="View Order Details"
+                                       class="w-9 h-9 flex items-center justify-center border border-gray-200 text-gray-700 hover:border-black hover:bg-black hover:text-white transition-all">
+                                        <i class="fa-solid fa-eye text-sm"></i>
+                                    </a>
+
                                     <?php if ($phoneClean !== ''): ?>
                                     <a href="https://wa.me/<?= e($phoneClean) ?>" target="_blank" rel="noopener" title="WhatsApp"
                                        class="w-9 h-9 flex items-center justify-center border border-green-200 text-green-600 hover:border-green-600 hover:bg-green-50 transition-all">

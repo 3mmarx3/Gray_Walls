@@ -20,18 +20,23 @@ if (!function_exists('gwRenderProductCardStyles')) {
 .gw-pcard:hover .gw-pcard-img{transform:scale(1.05)}
 .gw-pcard:hover .gw-pcard-alt{opacity:1;transform:scale(1.05)}
 .gw-pcard-badge{position:absolute;top:0;inset-inline-end:9%;width:52px;height:78px;background:#222222;color:#F4F0E9;font-family:'TM Serif',Georgia,serif;font-size:17px;display:flex;align-items:center;justify-content:center;padding-bottom:12px;border-radius:0 0 999px 999px;z-index:2;pointer-events:none}
-.gw-pcard-new{position:absolute;top:12px;inset-inline-start:12px;background:#F4F0E9;color:#222222;font-size:10px;letter-spacing:.14em;text-transform:uppercase;font-weight:600;padding:4px 10px;border-radius:2px;z-index:2;pointer-events:none}
-.gw-pcard-actions{position:absolute;bottom:14px;inset-inline-end:14px;display:flex;gap:8px;z-index:3}
-.gw-pcard-btn{width:44px;height:44px;border-radius:50%;background:#ffffff;color:#222222;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;border:none;box-shadow:0 4px 14px rgba(0,0,0,.12);transition:transform .25s,background .2s,color .2s,opacity .25s}
+.gw-pcard-new{position:absolute;top:58px;inset-inline-start:12px;background:#F4F0E9;color:#222222;font-size:10px;letter-spacing:.14em;text-transform:uppercase;font-weight:600;padding:4px 10px;border-radius:2px;z-index:2;pointer-events:none}
+.gw-pcard-actions{position:absolute;bottom:12px;inset-inline:12px;display:flex;align-items:center;justify-content:flex-end;gap:8px;z-index:3}
+.gw-pcard-btn{width:42px;height:42px;border-radius:50%;background:#ffffff;color:#222222;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;border:none;flex:none;box-shadow:0 4px 14px rgba(0,0,0,.14);transition:transform .25s,background .2s,color .2s,opacity .25s}
 .gw-pcard-btn:hover{background:#222222;color:#ffffff;transform:scale(1.08)}
-.gw-pcard-btn svg{width:19px;height:19px}
+.gw-pcard-btn svg{width:18px;height:18px}
+.gw-pcard-buy{height:42px;padding:0 15px;border-radius:999px;background:#765338;color:#F4F0E9;font-size:11px;letter-spacing:.12em;text-transform:uppercase;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;border:none;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.18);transition:transform .25s,background .2s,opacity .25s}
+.gw-pcard-buy:hover{background:#222222;transform:translateY(-1px)}
+.gw-pcard-buy svg{width:14px;height:14px;flex:none}
+.gw-pcard-buy.is-loading,.gw-pcard-btn.is-loading{opacity:.6;pointer-events:none}
+[dir="rtl"] .gw-pcard-buy{letter-spacing:0;text-transform:none;font-size:12px}
+@media (max-width:639px){.gw-pcard-actions{bottom:8px;inset-inline:8px;gap:6px}.gw-pcard-btn{width:36px;height:36px}.gw-pcard-btn svg{width:16px;height:16px}.gw-pcard-buy{height:36px;padding:0 11px;font-size:10px}}
 .gw-pcard-wish{position:absolute;top:12px;inset-inline-start:12px;width:38px;height:38px;border-radius:50%;background:rgba(255,255,255,.92);color:#222222;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;border:none;z-index:4;box-shadow:0 3px 12px rgba(0,0,0,.1);transition:transform .2s,background .2s,color .2s,opacity .2s}
 .gw-pcard-wish:hover{background:#222222;color:#ffffff;transform:scale(1.08)}
 .gw-pcard-wish svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;transition:fill .2s,stroke .2s}
 .gw-pcard-wish.is-saved{background:#222222;color:#C19A6B}
 .gw-pcard-wish.is-saved svg{fill:#C19A6B;stroke:#C19A6B}
 .gw-pcard-wish.is-loading{opacity:.55;pointer-events:none}
-.gw-pcard-new{top:58px}
 @media (hover:hover){.gw-pcard-actions{opacity:0;transform:translateY(8px);transition:opacity .25s,transform .25s}.gw-pcard:hover .gw-pcard-actions,.gw-pcard:focus-within .gw-pcard-actions{opacity:1;transform:none}}
 .gw-pcard-body{display:block;padding-top:14px}
 .gw-pcard-cat{display:block;font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:#765338;margin-bottom:2px}
@@ -44,6 +49,50 @@ if (!function_exists('gwRenderProductCardStyles')) {
 .gw-pcard-price-regular{font-weight:500;color:#222222}
 .gw-pcard-price-old{color:#878073;font-size:13px;margin-inline-start:6px}
 </style>
+<script>
+(function(){
+  if(window.__gwProductCardBuyBound) return;
+  window.__gwProductCardBuyBound = true;
+  var addUrl = <?= json_encode(gwUrl('index.php')) ?>;
+  var checkoutUrl = <?= json_encode(gwUrl('pages/checkout.php')) ?>;
+
+  document.addEventListener('click', function(e){
+    var btn = e.target && e.target.closest ? e.target.closest('[data-buy-now]') : null;
+    if(!btn) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if(btn.classList.contains('is-loading')) return;
+    var pid = Number(btn.getAttribute('data-buy-now')) || 0;
+    if(!pid) return;
+    btn.classList.add('is-loading');
+
+    var fd = new FormData();
+    fd.append('action', 'add_to_cart');
+    fd.append('product_id', String(pid));
+
+    fetch(addUrl, { method: 'POST', body: fd })
+      .then(function(r){ return r.json(); })
+      .then(function(d){
+        if(d && d.ok){
+          var cc = document.getElementById('cartCnt');
+          if(cc && typeof d.cart_count !== 'undefined') cc.textContent = d.cart_count;
+          var dc = document.getElementById('gwDrawerCartCount');
+          if(dc && typeof d.cart_count !== 'undefined') dc.textContent = d.cart_count;
+          if(typeof window.gwTrack === 'function'){
+            window.gwTrack('add_to_cart', { item_id: pid });
+            window.gwTrack('begin_checkout', { item_id: pid });
+          }
+          window.location.href = checkoutUrl;
+        } else {
+          btn.classList.remove('is-loading');
+        }
+      })
+      .catch(function(){
+        btn.classList.remove('is-loading');
+      });
+  });
+})();
+</script>
         <?php
     }
 }
@@ -60,14 +109,15 @@ if (!function_exists('gwRenderProductCard')) {
         $catEn = (string)($product['cat_en'] ?? '');
         $catAr = (string)($product['cat_ar'] ?? $catEn);
         $catSlug = (string)($product['cat_slug'] ?? '');
-        $mainImg = (string)($product['main_img'] ?: ($product['detail_img'] ?? ''));
-        $altImg = (string)($product['alt_img'] ?: $mainImg);
-        $basePrice = (int)round((float)($product['base_price'] ?? 0));
+        $mainImg = (string)(($product['main_img'] ?? '') ?: ($product['detail_img'] ?? ''));
+        $altImg = (string)(($product['alt_img'] ?? '') ?: $mainImg);
+        $basePrice = (int)round((float)($product['sale_price'] ?: ($product['base_price'] ?? 0)));
         $oldPrice = !empty($product['old_price']) ? (int)round((float)$product['old_price']) : 0;
         $discount = (int)($product['discount_pct'] ?? 0);
         $isNew = !empty($product['is_new']);
         $swatches = is_array($options['swatches'] ?? null) ? $options['swatches'] : [];
         $showCategory = !empty($options['show_category']);
+        $quickView = !empty($options['quick_view']);
         $extraClass = trim((string)($options['class'] ?? ''));
         $url = !empty($options['url']) ? (string)$options['url'] : gwUrl('pages/product.php?slug=' . rawurlencode($slug) . '&id=' . $id);
         $dataCatAttr = $catSlug !== '' ? ' data-cat="' . e($catSlug) . '"' : '';
@@ -91,7 +141,16 @@ if (!function_exists('gwRenderProductCard')) {
       <span class="gw-pcard-new" data-ar="جديد">New</span>
     <?php endif; ?>
     <div class="gw-pcard-actions">
-      <button type="button" class="gw-pcard-btn" data-add="<?= $id ?>" aria-label="Add to cart">
+      <button type="button" class="gw-pcard-buy" data-buy-now="<?= $id ?>" aria-label="Buy now">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+        <span data-ar="اطلب الآن">Buy Now</span>
+      </button>
+      <?php if ($quickView): ?>
+        <button type="button" class="gw-pcard-btn" data-qv="<?= $id ?>" aria-label="Quick preview" title="Quick preview">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+      <?php endif; ?>
+      <button type="button" class="gw-pcard-btn" data-add-id="<?= $id ?>" data-add="<?= $id ?>" aria-label="Add to cart" title="Add to cart">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 016 0v2"/></svg>
       </button>
     </div>
@@ -138,7 +197,7 @@ window.gwRenderProductCard = function(p, opts) {
   var unit = ar ? 'جنيه/م²' : 'EGP/m²';
   var rawName = ar ? (p.nameAr || p.nameEn || '') : (p.nameEn || '');
   var rawCat = ar ? (p.catAr || p.catEn || '') : (p.catEn || '');
-  var esc = function(s){ return String(s||'').replace(/[&<>"']/g,function(m){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m];}); };
+  var esc = function(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(m){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m];}); };
   var fmt = typeof opts.highlight === 'function' ? opts.highlight : esc;
   var sw = (Array.isArray(p.swatches) ? p.swatches : []).map(function(c){ return '<i style="background:'+esc(c)+'"></i>'; }).join('');
   var priceHtml = p.oldPrice
@@ -157,6 +216,7 @@ window.gwRenderProductCard = function(p, opts) {
       (p.discount ? '<span class="gw-pcard-badge">'+esc(p.discount)+'%</span>' : '')+
       (p.isNew && !p.discount ? '<span class="gw-pcard-new">'+(ar?'جديد':'New')+'</span>' : '')+
       '<div class="gw-pcard-actions">'+
+        '<button type="button" class="gw-pcard-buy" data-buy-now="'+esc(p.id)+'" aria-label="Buy now"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg><span>'+(ar?'اطلب الآن':'Buy Now')+'</span></button>'+
         (opts.quickView !== false ? '<button type="button" class="gw-pcard-btn" data-qv="'+esc(p.id)+'" aria-label="Quick preview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>' : '')+
         '<button type="button" class="gw-pcard-btn" data-add-id="'+esc(p.id)+'" data-add="'+esc(p.id)+'" aria-label="Add to cart"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 016 0v2"/></svg></button>'+
       '</div>'+

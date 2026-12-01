@@ -257,13 +257,14 @@ if ($tab === 'users') {
         {$userWhere}
         GROUP BY u.id, u.full_name, u.email, u.phone, u.city, u.is_active, u.created_at
         ORDER BY u.id DESC
-        LIMIT :lim OFFSET :off
+        LIMIT ? OFFSET ?
     ");
-    foreach ($userParams as $idx => $val) {
-        $stmtUsers->bindValue($idx + 1, $val, PDO::PARAM_STR);
+    $bindIdx = 1;
+    foreach ($userParams as $val) {
+        $stmtUsers->bindValue($bindIdx++, $val, PDO::PARAM_STR);
     }
-    $stmtUsers->bindValue(':lim', $limit, PDO::PARAM_INT);
-    $stmtUsers->bindValue(':off', $offset, PDO::PARAM_INT);
+    $stmtUsers->bindValue($bindIdx++, $limit, PDO::PARAM_INT);
+    $stmtUsers->bindValue($bindIdx++, $offset, PDO::PARAM_INT);
     $stmtUsers->execute();
     $userRows = $stmtUsers->fetchAll();
 
@@ -370,13 +371,14 @@ if ($tab === 'guests') {
         LEFT JOIN users u ON u.role = 'customer' AND u.email <> '' AND LOWER(TRIM(o.email)) = LOWER(TRIM(u.email))
         {$where}
         ORDER BY o.id DESC
-        LIMIT :lim OFFSET :off
+        LIMIT ? OFFSET ?
     ");
-    foreach ($params as $idx => $val) {
-        $stmtGuests->bindValue($idx + 1, $val, PDO::PARAM_STR);
+    $bindIdx = 1;
+    foreach ($params as $val) {
+        $stmtGuests->bindValue($bindIdx++, $val, PDO::PARAM_STR);
     }
-    $stmtGuests->bindValue(':lim', $limit, PDO::PARAM_INT);
-    $stmtGuests->bindValue(':off', $offset, PDO::PARAM_INT);
+    $stmtGuests->bindValue($bindIdx++, $limit, PDO::PARAM_INT);
+    $stmtGuests->bindValue($bindIdx++, $offset, PDO::PARAM_INT);
     $stmtGuests->execute();
     $guestRows = $stmtGuests->fetchAll();
 }

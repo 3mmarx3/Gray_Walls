@@ -41,7 +41,7 @@ tailwind.config={theme:{extend:{colors:{charcoal:'#222222',umber:'#6A5F4E',taupe
 </script>
 <style>
 html{scroll-behavior:smooth;scroll-padding-top:90px}
-html,body{overflow-x:clip;max-width:100%}
+html,body{overflow-x:clip;max-width:100%;background:#FFFFFF}
 body{line-height:1.7}
 [dir="rtl"] body{line-height:1.9}
 [dir="rtl"] .arrow{display:inline-block;transform:scaleX(-1)}
@@ -50,6 +50,6 @@ img{display:block;max-width:100%}
 <?= $gwExtraHead ?>
 <?= GrayWallsTracking::renderHeadScripts(gwBasePath()) ?>
 </head>
-<body class="bg-cream text-charcoal font-sans antialiased min-h-screen flex flex-col">
+<body class="bg-white text-charcoal font-sans antialiased min-h-screen flex flex-col">
 <?= GrayWallsTracking::renderBodyNoScript() ?>
 <?php require __DIR__ . '/navbar.php'; ?>
