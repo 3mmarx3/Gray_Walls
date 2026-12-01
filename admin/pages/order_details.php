@@ -338,6 +338,12 @@ body { font-family: 'Cairo', sans-serif; }
                         <span class="text-gray-400 font-bold">Print Subtotal</span>
                         <span class="font-black"><?= e(number_format((float)$order['subtotal'], $decimals) . ' ' . $currency) ?></span>
                     </div>
+                    <?php if ((float)($order['offer_discount_total'] ?? 0) > 0): ?>
+                    <div class="flex items-center justify-between text-emerald-400">
+                        <span class="font-bold">Product Offers</span>
+                        <span class="font-black">- <?= e(number_format((float)$order['offer_discount_total'], $decimals) . ' ' . $currency) ?></span>
+                    </div>
+                    <?php endif; ?>
                     <div class="flex items-center justify-between">
                         <span class="text-gray-400 font-bold">Installation</span>
                         <span class="font-black"><?= (float)$order['install_total'] > 0 ? e(number_format((float)$order['install_total'], $decimals) . ' ' . $currency) : '0.00 ' . $currency ?></span>
@@ -464,7 +470,15 @@ body { font-family: 'Cairo', sans-serif; }
 
                                 <div class="text-left sm:text-right shrink-0 border-t sm:border-t-0 pt-3 sm:pt-0 w-full sm:w-auto border-gray-200">
                                     <span class="block text-[10px] font-bold uppercase text-gray-400">Line Subtotal</span>
+                                    <?php if ((float)($item['offer_discount_amount'] ?? 0) > 0 && (float)($item['original_subtotal'] ?? 0) > 0): ?>
+                                        <span class="block text-xs font-bold text-gray-400 line-through"><?= e(number_format((float)$item['original_subtotal'], $decimals) . ' ' . $currency) ?></span>
+                                    <?php endif; ?>
                                     <span class="block text-xl font-black text-black"><?= e(number_format((float)$item['line_total'], $decimals) . ' ' . $currency) ?></span>
+                                    <?php if ((float)($item['offer_discount_amount'] ?? 0) > 0): ?>
+                                        <span class="inline-block mt-1 px-2 py-0.5 bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-extrabold">
+                                            Offer: <?= e((string)($item['offer_name'] ?: 'Product Offer')) ?> (−<?= e(number_format((float)$item['offer_discount_amount'], $decimals) . ' ' . $currency) ?>)
+                                        </span>
+                                    <?php endif; ?>
                                     <span class="block text-[11px] font-bold text-gray-500 mt-0.5">
                                         Qty: ×<?= (int)$item['quantity'] ?> · Rate: <?= e(number_format((float)$item['unit_price'], $decimals)) ?> <?= ($item['item_type'] ?? 'wall') === 'wall' ? 'EGP/m²' : 'EGP' ?>
                                     </span>

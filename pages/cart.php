@@ -27,6 +27,7 @@ if (!$dbLoaded || !isset($pdo)) {
 }
 
 require_once __DIR__ . '/../includes/bootstrap.php';
+require_once __DIR__ . '/../includes/offer_service.php';
 require_once __DIR__ . '/../includes/custom_design_service.php';
 require_once __DIR__ . '/../includes/coupon_service.php';
 require_once __DIR__ . '/../includes/components/product-card.php';
@@ -54,7 +55,7 @@ $sessionId = session_id();
 
 function recalculateCartRow(PDO $pdo, int $cartItemId, string $sessionId): void {
     $stmt = $pdo->prepare('
-        SELECT ci.*, p.base_price, m.price_per_m2
+        SELECT ci.*, p.category_id, p.sku, p.base_price, m.price_per_m2
         FROM cart_items ci
         JOIN products p ON p.id = ci.product_id
         LEFT JOIN materials m ON m.id = ci.material_id
@@ -68,6 +69,7 @@ function recalculateCartRow(PDO $pdo, int $cartItemId, string $sessionId): void 
     }
 
     $qty = max(1, (int)$row['quantity']);
+    $offerEval = null;
     if (($row['item_type'] ?? 'wall') === 'kit') {
         $unitPrice = (float)$row['base_price'];
         $totalPrice = round($unitPrice * $qty, 2);
@@ -79,7 +81,17 @@ function recalculateCartRow(PDO $pdo, int $cartItemId, string $sessionId): void 
         $rate = $row['price_per_m2'] !== null ? (float)$row['price_per_m2'] : (float)$row['unit_price'];
         $netArea = ($w * $h) / 10000;
         $billArea = $margin ? $netArea * 1.1 : $netArea;
-        $totalPrice = round($billArea * $rate * $qty + ($install ? $billArea * 120 * $qty : 0), 2);
+        $offerEval = gwOfferEvaluateWallItem(
+            $pdo,
+            (int)$row['product_id'],
+            (int)($row['category_id'] ?? 0),
+            (string)($row['sku'] ?? ''),
+            $rate,
+            $billArea,
+            $qty
+        );
+        $installCost = $install ? round($billArea * 120.0 * $qty, 2) : 0.0;
+        $totalPrice = round($offerEval['final_subtotal'] + $installCost, 2);
         $unitPrice = $rate;
     }
 
@@ -103,6 +115,8 @@ function recalculateCartRow(PDO $pdo, int $cartItemId, string $sessionId): void 
         $cfg['include_install'] = $install;
         $cfg['material_id'] = $row['material_id'] ? (int)$row['material_id'] : (int)($cfg['material_id'] ?? 1);
         $cfg['rate_per_m2'] = round((float)$unitPrice, 2);
+        $cfg['offer_discount'] = $offerEval ? $offerEval['discount_amount'] : 0.0;
+        $cfg['applied_offer'] = $offerEval ? $offerEval['applied_offer'] : null;
         $mRow = $pdo->prepare('SELECT name_en, name_ar FROM materials WHERE id = ? LIMIT 1');
         $mRow->execute([$cfg['material_id']]);
         $mData = $mRow->fetch(PDO::FETCH_ASSOC);
@@ -126,7 +140,7 @@ function buildCartPayload(PDO $pdo, string $sessionId, string $note = ''): array
     ], $materialsRows);
 
     $stmt = $pdo->prepare('
-        SELECT ci.*, p.sku, p.slug, p.name_en, p.name_ar, p.detail_img, p.base_price,
+        SELECT ci.*, p.category_id, p.sku, p.slug, p.name_en, p.name_ar, p.detail_img, p.base_price,
                cw.name_en AS tone_en, cw.name_ar AS tone_ar, cw.swatch_hex, cw.image_src AS cw_img,
                m.name_en AS mat_en, m.name_ar AS mat_ar, m.price_per_m2 AS mat_rate,
                (SELECT pm.src FROM product_media pm WHERE pm.product_id = p.id AND pm.media_type = "img" ORDER BY pm.sort_order ASC, pm.id ASC LIMIT 1) AS media_img
@@ -141,6 +155,8 @@ function buildCartPayload(PDO $pdo, string $sessionId, string $note = ''): array
     $rows = $stmt->fetchAll();
 
     $items = [];
+    $originalPrintSubtotal = 0.0;
+    $offerDiscountTotal = 0.0;
     $printSubtotal = 0.0;
     foreach ($rows as $r) {
         $isCustom = !empty($r['is_custom_design']);
@@ -162,13 +178,38 @@ function buildCartPayload(PDO $pdo, string $sessionId, string $note = ''): array
         $w = (int)$r['width_cm'];
         $h = (int)$r['height_cm'];
         $margin = !empty($r['safety_margin']);
+        $install = !empty($r['include_install']);
+
         if ($type === 'kit') {
-            $printSubtotal += round((float)$r['base_price'] * $qty);
+            $itemOrigPrint = round((float)$r['base_price'] * $qty, 2);
+            $itemOfferDisc = 0.0;
+            $itemFinalPrint = $itemOrigPrint;
+            $itemAppliedOffer = null;
+            $itemInstCost = 0.0;
         } else {
+            $w = max(50, min(1500, $w));
+            $h = max(50, min(800, $h));
             $net = ($w * $h) / 10000.0;
             $area = $margin ? ($net * 1.1) : $net;
-            $printSubtotal += round($area * $rate * $qty);
+            $eval = gwOfferEvaluateWallItem(
+                $pdo,
+                (int)$r['product_id'],
+                (int)($r['category_id'] ?? 0),
+                (string)($r['sku'] ?? ''),
+                $rate,
+                $area,
+                $qty
+            );
+            $itemOrigPrint = $eval['original_subtotal'];
+            $itemOfferDisc = $eval['discount_amount'];
+            $itemFinalPrint = $eval['final_subtotal'];
+            $itemAppliedOffer = $eval['applied_offer'];
+            $itemInstCost = $install ? round($area * 120.0 * $qty, 2) : 0.0;
         }
+
+        $originalPrintSubtotal = round($originalPrintSubtotal + $itemOrigPrint, 2);
+        $offerDiscountTotal = round($offerDiscountTotal + $itemOfferDisc, 2);
+        $printSubtotal = round($printSubtotal + $itemFinalPrint, 2);
 
         $items[] = [
             'id' => (int)$r['id'],
@@ -200,9 +241,14 @@ function buildCartPayload(PDO $pdo, string $sessionId, string $note = ''): array
             'w' => $w,
             'h' => $h,
             'margin' => $margin,
-            'install' => !empty($r['include_install']),
+            'install' => $install,
             'qty' => $qty,
             'basePrice' => (float)$r['base_price'],
+            'originalPrintCost' => $itemOrigPrint,
+            'offerDiscount' => $itemOfferDisc,
+            'printCost' => $itemFinalPrint,
+            'instCost' => $itemInstCost,
+            'appliedOffer' => $itemAppliedOffer,
             'img' => $imgResolved,
             'fullImg' => $fullImgResolved,
             'note' => (string)($r['note'] ?? ''),
@@ -231,8 +277,10 @@ function buildCartPayload(PDO $pdo, string $sessionId, string $note = ''): array
         'promoValue' => ($couponInfo['applied'] && $appliedCoupon) ? (float)$appliedCoupon['discount_amount'] : 0.0,
         'promoLabelEn' => (string)$couponInfo['label_en'],
         'promoLabelAr' => (string)$couponInfo['label_ar'],
-        'discountAmount' => $couponInfo['applied'] ? round((float)$couponInfo['discount']) : 0,
-        'printSubtotal' => round($printSubtotal),
+        'discountAmount' => $couponInfo['applied'] ? round((float)$couponInfo['discount'], 2) : 0.0,
+        'originalPrintSubtotal' => round($originalPrintSubtotal, 2),
+        'offerDiscountTotal' => round($offerDiscountTotal, 2),
+        'printSubtotal' => round($printSubtotal, 2),
         'note' => $savedNote,
     ];
 }
@@ -320,12 +368,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $qty = max(1, (int)($itemData['qty'] ?? 1));
             $type = (($itemData['type'] ?? 'wall') === 'kit') ? 'kit' : 'wall';
 
-            // Authoritative server-side rate lookup
+            $pMetaSt = $pdo->prepare('SELECT category_id, sku, base_price FROM products WHERE id = ? LIMIT 1');
+            $pMetaSt->execute([$pid]);
+            $pMeta = $pMetaSt->fetch(PDO::FETCH_ASSOC) ?: ['category_id' => 0, 'sku' => '', 'base_price' => 250];
             $rate = 690.0;
             if ($type === 'kit') {
-                $pSt = $pdo->prepare('SELECT base_price FROM products WHERE id = ? LIMIT 1');
-                $pSt->execute([$pid]);
-                $rate = (float)($pSt->fetchColumn() ?: 250);
+                $rate = (float)($pMeta['base_price'] ?: 250);
             } elseif ($mid) {
                 $mSt = $pdo->prepare('SELECT price_per_m2 FROM materials WHERE id = ? LIMIT 1');
                 $mSt->execute([$mid]);
@@ -334,7 +382,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
             $netArea = ($w * $h) / 10000;
             $billArea = $margin ? $netArea * 1.1 : $netArea;
-            $totalPrice = $type === 'kit' ? round($rate * $qty, 2) : round($billArea * $rate * $qty + ($install ? $billArea * 120 * $qty : 0), 2);
+            if ($type === 'kit') {
+                $totalPrice = round($rate * $qty, 2);
+            } else {
+                $rEval = gwOfferEvaluateWallItem($pdo, $pid, (int)$pMeta['category_id'], (string)$pMeta['sku'], $rate, $billArea, $qty);
+                $totalPrice = round($rEval['final_subtotal'] + ($install ? round($billArea * 120.0 * $qty, 2) : 0.0), 2);
+            }
 
             $isCust = !empty($itemData['isCustomDesign']) ? 1 : 0;
             $custCode = !empty($itemData['customDesignCode']) ? substr((string)$itemData['customDesignCode'], 0, 40) : null;
@@ -370,7 +423,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     if ($action === 'add_to_cart') {
         $pid = (int)($_POST['product_id'] ?? 0);
         if ($pid > 0) {
-            $pStmt = $pdo->prepare('SELECT id, sku, base_price FROM products WHERE id = ? AND is_active = 1 LIMIT 1');
+            $pStmt = $pdo->prepare('SELECT id, category_id, sku, base_price FROM products WHERE id = ? AND is_active = 1 LIMIT 1');
             $pStmt->execute([$pid]);
             $prod = $pStmt->fetch();
             if ($prod) {
@@ -388,7 +441,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $rate = $isKit ? (float)$prod['base_price'] : ($mRow ? (float)$mRow['price_per_m2'] : (float)$prod['base_price']);
                 $netArea = ($w * $h) / 10000;
                 $billArea = $netArea * 1.1;
-                $totalPrice = $isKit ? round($rate, 2) : round($billArea * $rate, 2);
+                if ($isKit) {
+                    $totalPrice = round($rate, 2);
+                } else {
+                    $aEval = gwOfferEvaluateWallItem($pdo, $pid, (int)($prod['category_id'] ?? 0), (string)($prod['sku'] ?? ''), $rate, $billArea, 1);
+                    $totalPrice = $aEval['final_subtotal'];
+                }
 
                 $ins = $pdo->prepare('INSERT INTO cart_items (session_id, product_id, colorway_id, material_id, item_type, width_cm, height_cm, safety_margin, include_install, quantity, unit_price, total_price) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, 1, ?, ?)');
                 $ins->execute([$sessionId, $pid, $cid, $mid, $type, $w, $h, $rate, $totalPrice]);
@@ -408,7 +466,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         ];
         if (isset($skuMap[$key])) {
             $cfg = $skuMap[$key];
-            $pStmt = $pdo->prepare('SELECT id, base_price FROM products WHERE sku = ? AND is_active = 1 LIMIT 1');
+            $pStmt = $pdo->prepare('SELECT id, category_id, sku, base_price FROM products WHERE sku = ? AND is_active = 1 LIMIT 1');
             $pStmt->execute([$cfg['sku']]);
             $prod = $pStmt->fetch();
             if ($prod) {
@@ -422,7 +480,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $rate = $cfg['type'] === 'kit' ? (float)$prod['base_price'] : ($mRow ? (float)$mRow['price_per_m2'] : (float)$prod['base_price']);
                 $netArea = ($cfg['w'] * $cfg['h']) / 10000;
                 $billArea = $netArea * 1.1;
-                $totalPrice = $cfg['type'] === 'kit' ? round($rate, 2) : round($billArea * $rate + ($cfg['install'] ? $billArea * 120 : 0), 2);
+                if ($cfg['type'] === 'kit') {
+                    $totalPrice = round($rate, 2);
+                } else {
+                    $qEval = gwOfferEvaluateWallItem($pdo, $pid, (int)($prod['category_id'] ?? 0), (string)($prod['sku'] ?? ''), $rate, $billArea, 1);
+                    $totalPrice = round($qEval['final_subtotal'] + ($cfg['install'] ? round($billArea * 120.0, 2) : 0.0), 2);
+                }
 
                 $ins = $pdo->prepare('INSERT INTO cart_items (session_id, product_id, colorway_id, material_id, item_type, width_cm, height_cm, safety_margin, include_install, quantity, unit_price, total_price) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, 1, ?, ?)');
                 $ins->execute([$sessionId, $pid, $cid, $mid, $cfg['type'], $cfg['w'], $cfg['h'], $cfg['install'], $rate, $totalPrice]);
@@ -684,6 +747,10 @@ img{display:block;max-width:100%}
             <b class="font-medium text-charcoal" id="sumInstall" dir="ltr">0 EGP</b>
           </span>
         </div>
+        <div id="offerDiscountRow" class="flex justify-between text-[#1E6B43] hidden">
+          <span data-ar="خصم العروض التلقائي">Product Offers</span>
+          <b class="font-medium" id="sumOfferDiscount" dir="ltr">-0 EGP</b>
+        </div>
         <div id="discountRow" class="flex justify-between text-bronze hidden">
           <span data-ar="خصم الكود">Promo Discount</span>
           <b class="font-medium" id="sumDiscount" dir="ltr">-0 EGP</b>
@@ -879,15 +946,20 @@ toastUndo.addEventListener('click',function(){
 });
 
 function calcItem(it){
-  if(it.type==='kit')return{area:0,panels:0,printCost:Math.round((it.basePrice||it.rate||250)*it.qty),instCost:0,mat:getMat(it.matId)};
+  if(it.type==='kit'){
+    var kp=typeof it.printCost==='number'?it.printCost:Math.round((it.basePrice||it.rate||250)*it.qty);
+    return{area:0,panels:0,origPrintCost:kp,offerDiscount:0,printCost:kp,instCost:0,mat:getMat(it.matId)};
+  }
   var m=getMat(it.matId);
   var rate=m.rate||it.rate||690;
   var net=(it.w*it.h)/10000;
   var area=it.margin?net*1.1:net;
   var panels=Math.max(1,Math.ceil(it.w/95));
-  var printCost=Math.round(area*rate*it.qty);
-  var instCost=it.install?Math.round(area*120*it.qty):0;
-  return{area:area,panels:panels,printCost:printCost,instCost:instCost,mat:m};
+  var origPrintCost=typeof it.originalPrintCost==='number'?it.originalPrintCost:Math.round(area*rate*it.qty*100)/100;
+  var offerDiscount=typeof it.offerDiscount==='number'?it.offerDiscount:0;
+  var printCost=typeof it.printCost==='number'?it.printCost:Math.max(0,Math.round((origPrintCost-offerDiscount)*100)/100);
+  var instCost=typeof it.instCost==='number'?it.instCost:(it.install?Math.round(area*120*it.qty*100)/100:0);
+  return{area:area,panels:panels,origPrintCost:origPrintCost,offerDiscount:offerDiscount,printCost:printCost,instCost:instCost,mat:m};
 }
 
 function render(){
@@ -929,11 +1001,13 @@ function render(){
   }
 
   var html='';
-  var sub=0,rawInst=0,totalArea=0,totalPanels=0;
+  var origSub=0,offerDiscTotal=0,sub=0,rawInst=0,totalArea=0,totalPanels=0;
   var waLines=[];
 
   items.forEach(function(it){
     var c=calcItem(it);
+    origSub+=c.origPrintCost;
+    offerDiscTotal+=c.offerDiscount;
     sub+=c.printCost;
     rawInst+=c.instCost;
     totalArea+=c.area*it.qty;
@@ -998,7 +1072,9 @@ function render(){
             customMetaHtml+
           '</div>'+
           '<div class="text-end">'+
-            '<b class="font-serif text-2xl sm:text-[28px] font-medium block leading-none text-charcoal" dir="ltr">'+c.printCost.toLocaleString()+' <span class="text-xs font-sans text-umber">'+cur+'</span></b>'+
+            (c.offerDiscount>0?'<s class="text-xs text-taupe block" dir="ltr">'+Math.round(c.origPrintCost).toLocaleString()+' '+cur+'</s>':'')+
+            '<b class="font-serif text-2xl sm:text-[28px] font-medium block leading-none text-charcoal" dir="ltr">'+Math.round(c.printCost).toLocaleString()+' <span class="text-xs font-sans text-umber">'+cur+'</span></b>'+
+            (c.offerDiscount>0&&it.appliedOffer?'<span class="inline-flex items-center px-2 py-0.5 mt-1.5 rounded-full bg-[#EEF7F1] border border-[#BFE2CC] text-[#1E6B43] text-[10px] font-semibold">'+escHtml(ar?(it.appliedOffer.badge.short_ar+' · '+it.appliedOffer.name):(it.appliedOffer.badge.short_en+' · '+it.appliedOffer.name))+' (−'+Math.round(c.offerDiscount).toLocaleString()+' '+cur+')</span>':'')+
             (it.type==='wall'?'<span class="text-[11px] text-taupe block mt-1.5" dir="ltr">'+c.area.toFixed(2)+' m² · '+c.panels+' '+(ar?'شرائح':'panels')+'</span>':'')+
           '</div>'+
         '</div>'+
@@ -1042,9 +1118,12 @@ function render(){
 
   list.innerHTML=html;
 
-  var instFinal=freeInstall?0:rawInst;
-  var discount=promoCode?Math.min(sub,Math.max(0,Math.round(discountAmount))):0;
-  var grand=Math.max(0,sub+instFinal-discount);
+  var instFinal=freeInstall?0:Math.round(rawInst);
+  var origSubRnd=Math.round(origSub);
+  var offerDiscRnd=Math.round(offerDiscTotal);
+  var subRnd=Math.max(0,Math.round(sub));
+  var discount=promoCode?Math.min(subRnd,Math.max(0,Math.round(discountAmount))):0;
+  var grand=Math.max(0,subRnd+instFinal-discount);
   var note=$('#orderNote')?$('#orderNote').value.trim():'';
 
   var appliedBar=$('#appliedCouponBar');
@@ -1060,7 +1139,13 @@ function render(){
 
   $('#topArea').textContent=totalArea.toFixed(1)+' m²';
   $('#topPanels').textContent=totalPanels;
-  $('#sumSub').textContent=sub.toLocaleString()+' '+cur;
+  $('#sumSub').textContent=origSubRnd.toLocaleString()+' '+cur;
+  if(offerDiscRnd>0){
+    $('#offerDiscountRow').classList.remove('hidden');
+    $('#sumOfferDiscount').textContent='-'+offerDiscRnd.toLocaleString()+' '+cur;
+  }else{
+    $('#offerDiscountRow').classList.add('hidden');
+  }
   if(freeInstall&&rawInst>0){
     $('#sumInstallOld').textContent=rawInst.toLocaleString()+' '+cur;
     $('#sumInstallOld').classList.remove('hidden');

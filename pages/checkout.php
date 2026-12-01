@@ -27,6 +27,7 @@ if (!$dbLoaded || !isset($pdo)) {
 }
 
 require_once __DIR__ . '/../includes/bootstrap.php';
+require_once __DIR__ . '/../includes/offer_service.php';
 require_once __DIR__ . '/../includes/custom_design_service.php';
 require_once __DIR__ . '/../includes/coupon_service.php';
 require_once __DIR__ . '/../includes/components/empty-state.php';
@@ -76,7 +77,7 @@ function getActivePaymentMethods(PDO $pdo): array {
 
 function loadCartItems(PDO $pdo, string $sessionId): array {
     $stmt = $pdo->prepare('
-        SELECT ci.*, p.sku, p.slug, p.name_en, p.name_ar, p.detail_img, p.base_price,
+        SELECT ci.*, p.category_id, p.sku, p.slug, p.name_en, p.name_ar, p.detail_img, p.base_price,
                cw.name_en AS tone_en, cw.name_ar AS tone_ar, cw.swatch_hex, cw.image_src AS cw_img,
                m.name_en AS mat_en, m.name_ar AS mat_ar, m.price_per_m2 AS mat_rate,
                (SELECT pm.src FROM product_media pm WHERE pm.product_id = p.id AND pm.media_type = "img" ORDER BY pm.sort_order ASC, pm.id ASC LIMIT 1) AS media_img
@@ -111,20 +112,35 @@ function loadCartItems(PDO $pdo, string $sessionId): array {
         $displayNameEn = ($isCustom && $isUploadedArtwork && $customNameEn !== '') ? $customNameEn : (string)$r['name_en'];
         $displayNameAr = ($isCustom && $isUploadedArtwork && $customNameAr !== '') ? $customNameAr : (string)$r['name_ar'];
 
+        $appliedOffer = null;
         if ($type === 'kit') {
             $net = 0.0;
             $area = 0.0;
             $panels = 0;
-            $printCost = (int)round($basePrice * $qty);
-            $rawInst = 0;
+            $origPrintCost = round($basePrice * $qty, 2);
+            $offerDiscount = 0.0;
+            $printCost = $origPrintCost;
+            $rawInst = 0.0;
         } else {
             $w = max(50, min(1500, $w));
             $h = max(50, min(800, $h));
-            $net = ($w * $h) / 10000;
+            $net = ($w * $h) / 10000.0;
             $area = $margin ? $net * 1.1 : $net;
             $panels = max(1, (int)ceil($w / 95));
-            $printCost = (int)round($area * $rate * $qty);
-            $rawInst = $install ? (int)round($area * 120 * $qty) : 0;
+            $eval = gwOfferEvaluateWallItem(
+                $pdo,
+                (int)$r['product_id'],
+                (int)($r['category_id'] ?? 0),
+                (string)($r['sku'] ?? ''),
+                $rate,
+                $area,
+                $qty
+            );
+            $origPrintCost = $eval['original_subtotal'];
+            $offerDiscount = $eval['discount_amount'];
+            $printCost = $eval['final_subtotal'];
+            $appliedOffer = $eval['applied_offer'];
+            $rawInst = $install ? round($area * 120.0 * $qty, 2) : 0.0;
         }
 
         if ($isCustom) {
@@ -145,6 +161,8 @@ function loadCartItems(PDO $pdo, string $sessionId): array {
             $customCfg['panels'] = $panels;
             $customCfg['safety_margin'] = $margin;
             $customCfg['include_install'] = $install;
+            $customCfg['offer_discount'] = $offerDiscount;
+            $customCfg['applied_offer'] = $appliedOffer;
             if (!empty($r['custom_image_path'])) {
                 $customCfg['custom_image_path'] = (string)$r['custom_image_path'];
                 $customCfg['preview_image'] = (string)$r['custom_image_path'];
@@ -185,7 +203,14 @@ function loadCartItems(PDO $pdo, string $sessionId): array {
             'install' => $install,
             'qty' => $qty,
             'unitPrice' => $type === 'kit' ? $basePrice : $rate,
+            'originalPrintCost' => $origPrintCost,
+            'offerDiscount' => $offerDiscount,
             'printCost' => $printCost,
+            'appliedOffer' => $appliedOffer,
+            'offerId' => $appliedOffer ? (int)$appliedOffer['id'] : null,
+            'offerName' => $appliedOffer ? (string)$appliedOffer['name'] : null,
+            'offerDiscountType' => $appliedOffer ? (string)$appliedOffer['discount_type'] : null,
+            'offerDiscountValue' => $appliedOffer ? (float)$appliedOffer['discount_value'] : null,
             'rawInst' => $rawInst,
             'img' => $imgResolved,
             'note' => (string)($r['note'] ?? ''),
@@ -196,44 +221,60 @@ function loadCartItems(PDO $pdo, string $sessionId): array {
 }
 
 function computeTotals(PDO $pdo, array $items, array $depCfg, string $payOption = 'deposit'): array {
-    $sub = 0;
-    $rawInst = 0;
+    $origSub = 0.0;
+    $offerDiscountTotal = 0.0;
+    $discountedSub = 0.0;
+    $rawInst = 0.0;
     $totalArea = 0.0;
     $totalPanels = 0;
     $totalWalls = 0;
+    $appliedOfferIds = [];
 
     foreach ($items as $it) {
-        $sub += (int)$it['printCost'];
-        $rawInst += (int)$it['rawInst'];
+        $origSub += (float)$it['originalPrintCost'];
+        $offerDiscountTotal += (float)$it['offerDiscount'];
+        $discountedSub += (float)$it['printCost'];
+        $rawInst += (float)$it['rawInst'];
         $totalArea += (float)$it['area'] * (int)$it['qty'];
         $totalPanels += (int)$it['panels'] * (int)$it['qty'];
         if ($it['type'] === 'wall') {
             $totalWalls += (int)$it['qty'];
         }
+        if (!empty($it['offerId']) && (float)$it['offerDiscount'] > 0.0) {
+            $appliedOfferIds[(int)$it['offerId']] = (int)$it['offerId'];
+        }
     }
 
-    $freeInstall = $totalWalls >= 2;
-    $instFinal = $freeInstall ? 0 : $rawInst;
-    $couponInfo = gwGetAppliedCouponFromSession($pdo, (float)$sub, $items);
-    $discount = $couponInfo['applied'] ? (int)round((float)$couponInfo['discount']) : 0;
-    $discount = min($sub, max(0, $discount));
-    $grand = max(0, $sub + $instFinal - $discount);
+    $origSub = round($origSub, 2);
+    $offerDiscountTotal = round($offerDiscountTotal, 2);
+    $discountedSub = round(max(0.0, $discountedSub), 2);
+    $rawInst = round($rawInst, 2);
 
-    $depositAllowed = !empty($depCfg['enabled']) && $grand > 0;
+    $freeInstall = $totalWalls >= 2;
+    $instFinal = $freeInstall ? 0.0 : $rawInst;
+    $couponInfo = gwGetAppliedCouponFromSession($pdo, $discountedSub, $items);
+    $discount = $couponInfo['applied'] ? round((float)$couponInfo['discount'], 2) : 0.0;
+    $discount = min($discountedSub, max(0.0, $discount));
+    $grand = round(max(0.0, $discountedSub + $instFinal - $discount), 2);
+
+    $depositAllowed = !empty($depCfg['enabled']) && $grand > 0.0;
     $pct = (int)($depCfg['percent'] ?? 30);
     $minEgp = (int)($depCfg['minEgp'] ?? 500);
 
-    $calculatedDeposit = (int)round($grand * ($pct / 100));
-    if ($grand > 0 && $minEgp > 0 && $calculatedDeposit < $minEgp) {
-        $calculatedDeposit = min($grand, $minEgp);
+    $calculatedDeposit = round($grand * ($pct / 100.0), 2);
+    if ($grand > 0.0 && $minEgp > 0 && $calculatedDeposit < $minEgp) {
+        $calculatedDeposit = min($grand, (float)$minEgp);
     }
 
     $useDeposit = $depositAllowed && ($payOption !== 'full');
     $payNow = $useDeposit ? $calculatedDeposit : $grand;
-    $remaining = max(0, $grand - $payNow);
+    $remaining = round(max(0.0, $grand - $payNow), 2);
 
     return [
-        'sub' => $sub,
+        'sub' => $origSub,
+        'discountedSub' => $discountedSub,
+        'offerDiscountTotal' => $offerDiscountTotal,
+        'appliedOfferIds' => array_values($appliedOfferIds),
         'rawInst' => $rawInst,
         'instFinal' => $instFinal,
         'freeInstall' => $freeInstall,
@@ -361,9 +402,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'place
             INSERT INTO orders (
                 order_number, session_id, full_name, phone, email, governorate, city, street_address,
                 preferred_time, payment_method, payment_option, deposit_percent, pay_now_amount,
-                remaining_amount, receipt_path, promo_code, subtotal, install_total, discount_total,
-                grand_total, wall_notes, status
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                remaining_amount, receipt_path, promo_code, subtotal, install_total, offer_discount_total,
+                discount_total, grand_total, wall_notes, status
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ');
         $insOrder->execute([
             $orderNumber,
@@ -384,6 +425,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'place
             $promoCode !== '' ? $promoCode : null,
             $totals['sub'],
             $totals['instFinal'],
+            $totals['offerDiscountTotal'],
             $totals['discount'],
             $totals['grand'],
             $wallNotes !== '' ? $wallNotes : null,
@@ -398,12 +440,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'place
                 tone_en, tone_ar, material_en, material_ar, item_type,
                 is_custom_design, custom_design_code, custom_design_name, custom_image_path,
                 width_cm, height_cm, bill_area, panels, safety_margin, include_install,
-                quantity, unit_price, line_total, custom_config_json, item_note
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                quantity, unit_price, original_subtotal, offer_id, offer_name,
+                offer_discount_type, offer_discount_value, offer_discount_amount,
+                line_total, custom_config_json, item_note
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ');
 
         foreach ($items as $it) {
-            $lineTotal = $it['printCost'] + ($totals['freeInstall'] ? 0 : $it['rawInst']);
+            $lineTotal = round((float)$it['printCost'] + ($totals['freeInstall'] ? 0.0 : (float)$it['rawInst']), 2);
             $insItem->execute([
                 $orderId,
                 $it['productId'],
@@ -427,10 +471,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'place
                 $it['install'] ? 1 : 0,
                 $it['qty'],
                 $it['unitPrice'],
+                $it['originalPrintCost'],
+                $it['offerId'],
+                $it['offerName'],
+                $it['offerDiscountType'],
+                $it['offerDiscountValue'],
+                $it['offerDiscount'],
                 $lineTotal,
                 $it['customConfigJson'] ?? null,
                 $it['note'] !== '' ? substr((string)$it['note'], 0, 250) : null,
             ]);
+        }
+
+        if (!empty($totals['appliedOfferIds'])) {
+            gwOfferIncrementAppliedCounts($pdo, $totals['appliedOfferIds']);
         }
 
         $pdo->prepare('DELETE FROM cart_items WHERE session_id = ?')->execute([$sessionId]);
@@ -799,8 +853,20 @@ img{display:block;max-width:100%}
               <?php endif; ?>
               <div class="flex items-start justify-between gap-2">
                 <h3 class="font-serif text-lg leading-snug text-charcoal truncate" data-ar="<?= e($it['nameAr']) ?>"><?= e($it['nameEn']) ?></h3>
-                <b class="text-sm font-medium text-charcoal shrink-0" dir="ltr"><?= number_format($lineCost) ?> <span class="text-xs text-umber" data-ar="جنيه">EGP</span></b>
+                <div class="text-end shrink-0">
+                  <?php if ((float)($it['offerDiscount'] ?? 0) > 0): ?>
+                    <s class="text-[11px] text-taupe block" dir="ltr"><?= number_format((float)$it['originalPrintCost'] + ($totals['freeInstall'] ? 0 : (float)$it['rawInst'])) ?> EGP</s>
+                  <?php endif; ?>
+                  <b class="text-sm font-medium text-charcoal" dir="ltr"><?= number_format($lineCost) ?> <span class="text-xs text-umber" data-ar="جنيه">EGP</span></b>
+                </div>
               </div>
+              <?php if ((float)($it['offerDiscount'] ?? 0) > 0 && !empty($it['appliedOffer'])): ?>
+                <div class="mt-1">
+                  <span class="inline-flex items-center px-2 py-0.5 rounded-full bg-[#EEF7F1] border border-[#BFE2CC] text-[#1E6B43] text-[10px] font-semibold">
+                    <?= e((string)$it['appliedOffer']['name']) ?> (−<?= number_format((float)$it['offerDiscount']) ?> EGP)
+                  </span>
+                </div>
+              <?php endif; ?>
               <?php if ($it['type'] === 'wall'): ?>
                 <p class="text-xs text-umber mt-0.5">
                   <span data-ar="<?= e($it['toneAr']) ?>"><?= e($it['toneEn']) ?></span> · <span data-ar="<?= e($it['matAr']) ?>"><?= e($it['matEn']) ?></span>
@@ -836,6 +902,12 @@ img{display:block;max-width:100%}
           <span class="text-umber" data-ar="إجمالي الطباعة">Print Subtotal</span>
           <b class="font-medium text-charcoal" dir="ltr"><?= number_format($totals['sub']) ?> <span class="text-xs text-umber" data-ar="جنيه">EGP</span></b>
         </div>
+        <?php if ($totals['offerDiscountTotal'] > 0): ?>
+          <div class="flex justify-between text-[#1E6B43]">
+            <span data-ar="خصم العروض التلقائي">Product Offers</span>
+            <b class="font-medium" dir="ltr">-<?= number_format($totals['offerDiscountTotal']) ?> <span class="text-xs" data-ar="جنيه">EGP</span></b>
+          </div>
+        <?php endif; ?>
         <div class="flex justify-between">
           <span class="text-umber" data-ar="خدمة التركيب">Installation</span>
           <?php if ($totals['freeInstall'] && $totals['rawInst'] > 0): ?>

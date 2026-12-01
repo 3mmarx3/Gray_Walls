@@ -55,10 +55,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $designName = trim((string)($_POST['design_name'] ?? ''));
 
             if ($pid <= 0) {
-                $firstP = $pdo->query('SELECT id, name_en, base_price FROM products WHERE is_active = 1 ORDER BY id ASC LIMIT 1')->fetch();
+                $firstP = $pdo->query('SELECT id, category_id, sku, name_en, base_price FROM products WHERE is_active = 1 ORDER BY id ASC LIMIT 1')->fetch();
                 $pid = $firstP ? (int)$firstP['id'] : 0;
             } else {
-                $pStmt = $pdo->prepare('SELECT id, name_en, base_price FROM products WHERE id = ? AND is_active = 1 LIMIT 1');
+                $pStmt = $pdo->prepare('SELECT id, category_id, sku, name_en, base_price FROM products WHERE id = ? AND is_active = 1 LIMIT 1');
                 $pStmt->execute([$pid]);
                 $firstP = $pStmt->fetch();
             }
@@ -123,7 +123,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
             $netArea = ($w * $h) / 10000;
             $billArea = $margin ? $netArea * 1.1 : $netArea;
-            $totalPrice = round($billArea * $unitPrice + ($install ? $billArea * 120 : 0), 2);
+            $offerEval = gwOfferEvaluateWallItem(
+                $pdo,
+                (int)$firstP['id'],
+                (int)($firstP['category_id'] ?? 0),
+                (string)($firstP['sku'] ?? ''),
+                $unitPrice,
+                $billArea,
+                1
+            );
+            $installCost = $install ? round($billArea * 120.0, 2) : 0.0;
+            $totalPrice = round($offerEval['final_subtotal'] + $installCost, 2);
 
             $ins = $pdo->prepare('INSERT INTO cart_items (session_id, product_id, colorway_id, material_id, item_type, width_cm, height_cm, safety_margin, include_install, quantity, unit_price, total_price, note) VALUES (?, ?, ?, ?, "wall", ?, ?, ?, ?, 1, ?, ?, ?)');
             $ins->execute([$sessionId, $pid, $cid, $mid, $w, $h, $margin, $install, $unitPrice, $totalPrice, $customNote !== '' ? $customNote : null]);

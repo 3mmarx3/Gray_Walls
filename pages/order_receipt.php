@@ -287,6 +287,11 @@ img{display:block;max-width:100%}
                         <?= $oiCustomNote !== '' ? ('Note: ' . e($oiCustomNote)) : '' ?>
                       </span>
                     <?php endif; ?>
+                    <?php if (!empty($oi['offer_name']) && (float)($oi['offer_discount_amount'] ?? 0) > 0): ?>
+                      <span class="inline-flex items-center px-2 py-0.5 mt-1 rounded-full bg-[#EEF7F1] border border-[#BFE2CC] text-[#1E6B43] text-[10px] font-semibold">
+                        <?= e((string)$oi['offer_name']) ?> (−<?= number_format((float)$oi['offer_discount_amount']) ?> EGP)
+                      </span>
+                    <?php endif; ?>
                   </div>
                 </div>
               </td>
@@ -304,7 +309,12 @@ img{display:block;max-width:100%}
                 <?php endif; ?>
               </td>
               <td class="py-4 px-4 text-xs text-charcoal" dir="ltr">×<?= (int)$oi['quantity'] ?></td>
-              <td class="py-4 ps-4 text-end font-medium text-charcoal" dir="ltr"><?= number_format((float)$oi['line_total']) ?> <span class="text-xs text-umber" data-ar="جنيه">EGP</span></td>
+              <td class="py-4 ps-4 text-end font-medium text-charcoal" dir="ltr">
+                <?php if ((float)($oi['offer_discount_amount'] ?? 0) > 0 && (float)($oi['original_subtotal'] ?? 0) > 0): ?>
+                  <s class="text-xs text-taupe block"><?= number_format((float)$oi['original_subtotal']) ?> EGP</s>
+                <?php endif; ?>
+                <?= number_format((float)$oi['line_total']) ?> <span class="text-xs text-umber" data-ar="جنيه">EGP</span>
+              </td>
             </tr>
           <?php endforeach; ?>
         </tbody>
@@ -338,13 +348,19 @@ img{display:block;max-width:100%}
         <span class="text-umber" data-ar="إجمالي الطباعة">Print Subtotal</span>
         <span class="text-charcoal" dir="ltr"><?= number_format((float)$order['subtotal']) ?> <span class="text-xs text-umber" data-ar="جنيه">EGP</span></span>
       </div>
+      <?php if ((float)($order['offer_discount_total'] ?? 0) > 0): ?>
+        <div class="flex justify-between text-[#1E6B43]">
+          <span data-ar="خصم العروض التلقائي">Product Offers</span>
+          <span dir="ltr">-<?= number_format((float)$order['offer_discount_total']) ?> <span class="text-xs" data-ar="جنيه">EGP</span></span>
+        </div>
+      <?php endif; ?>
       <div class="flex justify-between">
         <span class="text-umber" data-ar="مصاريف التركيب">Installation</span>
         <span class="text-charcoal" dir="ltr"><?= number_format((float)$order['install_total']) ?> <span class="text-xs text-umber" data-ar="جنيه">EGP</span></span>
       </div>
       <?php if ((float)$order['discount_total'] > 0): ?>
         <div class="flex justify-between text-bronze">
-          <span data-ar="الخصم">Discount</span>
+          <span data-ar="خصم الكود">Promo Discount</span>
           <span dir="ltr">-<?= number_format((float)$order['discount_total']) ?> <span class="text-xs" data-ar="جنيه">EGP</span></span>
         </div>
       <?php endif; ?>

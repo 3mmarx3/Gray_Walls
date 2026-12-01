@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/bootstrap.php';
 require_once dirname(__DIR__) . '/wishlist_service.php';
+require_once dirname(__DIR__) . '/offer_service.php';
 
 if (!function_exists('gwRenderProductCardStyles')) {
     function gwRenderProductCardStyles(): void
@@ -48,6 +49,9 @@ if (!function_exists('gwRenderProductCardStyles')) {
 .gw-pcard-price-sale{font-weight:500;color:#B3261E}
 .gw-pcard-price-regular{font-weight:500;color:#222222}
 .gw-pcard-price-old{color:#878073;font-size:13px;margin-inline-start:6px}
+.gw-pcard-offer-pill{position:absolute;top:12px;inset-inline-end:12px;max-width:calc(100% - 72px);background:#222222;color:#F4F0E9;font-size:10px;letter-spacing:.08em;text-transform:uppercase;font-weight:600;padding:5px 10px;border-radius:999px;z-index:3;pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 4px 12px rgba(0,0,0,.16)}
+[dir="rtl"] .gw-pcard-offer-pill{letter-spacing:0;text-transform:none;font-size:11px}
+.gw-pcard-offer-note{display:inline-flex;align-items:center;gap:5px;margin-top:6px;padding:3px 9px;border-radius:999px;background:#F7F5F0;border:1px solid #E5DFD5;color:#765338;font-size:11px;font-weight:600;line-height:1.3}
 </style>
 <script>
 (function(){
@@ -124,6 +128,27 @@ if (!function_exists('gwRenderProductCard')) {
         global $pdo;
         $savedIds = isset($pdo) && $pdo instanceof PDO ? gwGetWishlistProductIds($pdo) : [];
         $isSaved = in_array($id, $savedIds, true);
+        $offerSummary = ['has_offer' => false, 'has_immediate_discount' => false];
+        if (isset($pdo) && $pdo instanceof PDO && $id > 0) {
+            $meta = gwOfferResolveProductMeta($pdo, $id, (int)($product['category_id'] ?? 0), (string)($product['sku'] ?? ''));
+            $offerSummary = gwOfferGetProductDisplaySummary($pdo, $id, (int)$meta['category_id'], (string)$meta['sku'], (float)$basePrice);
+        }
+        $displayPrice = $basePrice;
+        $displayOldPrice = $oldPrice;
+        if (!empty($offerSummary['has_immediate_discount'])) {
+            $discPrice = (int)round((float)$offerSummary['discounted_unit_price']);
+            if ($discPrice < $displayPrice) {
+                if ($displayOldPrice <= $displayPrice) {
+                    $displayOldPrice = $displayPrice;
+                }
+                $displayPrice = $discPrice;
+            }
+        }
+        $hasDbOffer = !empty($offerSummary['has_offer']);
+        $offerBadgeEn = (string)($offerSummary['badge_en'] ?? '');
+        $offerBadgeAr = (string)($offerSummary['badge_ar'] ?? $offerBadgeEn);
+        $offerShortEn = (string)($offerSummary['short_en'] ?? '');
+        $offerShortAr = (string)($offerSummary['short_ar'] ?? $offerShortEn);
         ?>
 <article class="gw-pcard reveal zoom <?= e($extraClass) ?>"<?= $dataCatAttr ?> data-product-id="<?= $id ?>">
   <div class="gw-pcard-media">
@@ -134,10 +159,12 @@ if (!function_exists('gwRenderProductCard')) {
     <button type="button" class="gw-pcard-wish<?= $isSaved ? ' is-saved' : '' ?>" data-wish-id="<?= $id ?>" aria-pressed="<?= $isSaved ? 'true' : 'false' ?>" aria-label="<?= $isSaved ? 'Remove from wishlist' : 'Add to wishlist' ?>" title="<?= $isSaved ? 'Remove from wishlist' : 'Add to wishlist' ?>">
       <svg viewBox="0 0 24 24"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
     </button>
-    <?php if ($discount > 0): ?>
+    <?php if ($hasDbOffer && $offerShortEn !== ''): ?>
+      <span class="gw-pcard-offer-pill" data-ar="<?= e($offerShortAr) ?>"><?= e($offerShortEn) ?></span>
+    <?php elseif ($discount > 0): ?>
       <span class="gw-pcard-badge"><?= $discount ?>%</span>
     <?php endif; ?>
-    <?php if ($isNew && $discount <= 0): ?>
+    <?php if ($isNew && $discount <= 0 && !$hasDbOffer): ?>
       <span class="gw-pcard-new" data-ar="جديد">New</span>
     <?php endif; ?>
     <div class="gw-pcard-actions">
@@ -168,13 +195,16 @@ if (!function_exists('gwRenderProductCard')) {
       <?php endif; ?>
     </div>
     <div class="gw-pcard-price">
-      <?php if ($oldPrice > 0): ?>
-        <b class="gw-pcard-price-sale"><?= $basePrice ?> <span data-ar="جنيه/م²">EGP/m²</span></b>
-        <s class="gw-pcard-price-old">(<?= $oldPrice ?>)</s>
+      <?php if ($displayOldPrice > 0 && $displayOldPrice > $displayPrice): ?>
+        <b class="gw-pcard-price-sale"><?= $displayPrice ?> <span data-ar="جنيه/م²">EGP/m²</span></b>
+        <s class="gw-pcard-price-old">(<?= $displayOldPrice ?>)</s>
       <?php else: ?>
-        <b class="gw-pcard-price-regular"><?= $basePrice ?> <span data-ar="جنيه/م²">EGP/m²</span></b>
+        <b class="gw-pcard-price-regular"><?= $displayPrice ?> <span data-ar="جنيه/م²">EGP/m²</span></b>
       <?php endif; ?>
     </div>
+    <?php if ($hasDbOffer && $offerBadgeEn !== ''): ?>
+      <span class="gw-pcard-offer-note" data-ar="<?= e($offerBadgeAr) ?>"><?= e($offerBadgeEn) ?></span>
+    <?php endif; ?>
   </a>
 </article>
         <?php
@@ -206,6 +236,14 @@ window.gwRenderProductCard = function(p, opts) {
   var delay = opts.delayMs ? (' style="animation-delay:'+opts.delayMs+'ms"') : '';
   var wishIds = Array.isArray(window.__GW_WISHLIST_IDS) ? window.__GW_WISHLIST_IDS : [];
   var isSaved = wishIds.indexOf(Number(p.id)) !== -1;
+  var hasOffer = !!p.offerHas;
+  var offerShort = ar ? (p.offerShortAr || p.offerShortEn || '') : (p.offerShortEn || '');
+  var offerBadge = ar ? (p.offerBadgeAr || p.offerBadgeEn || '') : (p.offerBadgeEn || '');
+  var topBadgeHtml = hasOffer && offerShort
+    ? '<span class="gw-pcard-offer-pill">'+esc(offerShort)+'</span>'
+    : (p.discount ? '<span class="gw-pcard-badge">'+esc(p.discount)+'%</span>' : '');
+  var newBadgeHtml = (p.isNew && !p.discount && !hasOffer) ? '<span class="gw-pcard-new">'+(ar?'جديد':'New')+'</span>' : '';
+  var offerNoteHtml = (hasOffer && offerBadge) ? '<span class="gw-pcard-offer-note">'+esc(offerBadge)+'</span>' : '';
   return '<article class="gw-pcard gw-grid-card gw-zoom" data-product-id="'+esc(p.id)+'"'+delay+'>'+
     '<div class="gw-pcard-media">'+
       '<a href="'+esc(p.url)+'" class="block w-full h-full">'+
@@ -213,8 +251,8 @@ window.gwRenderProductCard = function(p, opts) {
         '<img class="gw-pcard-alt" loading="lazy" src="'+esc(p.alt || p.img)+'" alt="">'+
       '</a>'+
       '<button type="button" class="gw-pcard-wish'+(isSaved?' is-saved':'')+'" data-wish-id="'+esc(p.id)+'" aria-pressed="'+(isSaved?'true':'false')+'" aria-label="'+(isSaved?'Remove from wishlist':'Add to wishlist')+'"><svg viewBox="0 0 24 24"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg></button>'+
-      (p.discount ? '<span class="gw-pcard-badge">'+esc(p.discount)+'%</span>' : '')+
-      (p.isNew && !p.discount ? '<span class="gw-pcard-new">'+(ar?'جديد':'New')+'</span>' : '')+
+      topBadgeHtml+
+      newBadgeHtml+
       '<div class="gw-pcard-actions">'+
         '<button type="button" class="gw-pcard-buy" data-buy-now="'+esc(p.id)+'" aria-label="Buy now"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg><span>'+(ar?'اطلب الآن':'Buy Now')+'</span></button>'+
         (opts.quickView !== false ? '<button type="button" class="gw-pcard-btn" data-qv="'+esc(p.id)+'" aria-label="Quick preview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>' : '')+
@@ -225,6 +263,7 @@ window.gwRenderProductCard = function(p, opts) {
       (rawCat ? '<span class="gw-pcard-cat">'+fmt(rawCat)+'</span>' : '')+
       '<div class="gw-pcard-title-row"><span class="gw-pcard-title">'+fmt(rawName)+'</span>'+(sw ? '<span class="gw-pcard-sw">'+sw+'</span>' : '')+'</div>'+
       '<div class="gw-pcard-price">'+priceHtml+'</div>'+
+      offerNoteHtml+
     '</a>'+
   '</article>';
 };

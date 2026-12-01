@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/bootstrap.php';
+require_once __DIR__ . '/../includes/offer_service.php';
 
 function imgUrl(string $src, int $w = 1200): string {
     return gwImgUrl($src, $w);
@@ -45,7 +46,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         $margin = !empty($_POST['safety_margin']) ? 1 : 0;
         $install = !empty($_POST['include_install']) ? 1 : 0;
 
-        $pStmt = $pdo->prepare('SELECT id, base_price FROM products WHERE id = ? AND is_active = 1');
+        $pStmt = $pdo->prepare('SELECT id, category_id, sku, base_price FROM products WHERE id = ? AND is_active = 1');
         $pStmt->execute([$pid]);
         $prod = $pStmt->fetch();
         if (!$prod) {
@@ -77,7 +78,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
         $netArea = ($w * $h) / 10000;
         $billArea = $margin ? $netArea * 1.1 : $netArea;
-        $totalPrice = round($billArea * $unitPrice + ($install ? $billArea * 120 : 0), 2);
+        $offerEval = gwOfferEvaluateWallItem(
+            $pdo,
+            (int)$prod['id'],
+            (int)($prod['category_id'] ?? 0),
+            (string)($prod['sku'] ?? ''),
+            $unitPrice,
+            $billArea,
+            1
+        );
+        $installCost = $install ? round($billArea * 120.0, 2) : 0.0;
+        $totalPrice = round($offerEval['final_subtotal'] + $installCost, 2);
 
         $ins = $pdo->prepare('INSERT INTO cart_items (session_id, product_id, colorway_id, material_id, width_cm, height_cm, safety_margin, include_install, quantity, unit_price, total_price) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)');
         $ins->execute([$sessionId, $pid, $cid, $mid, $w, $h, $margin, $install, $unitPrice, $totalPrice]);
@@ -86,7 +97,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         $cntStmt->execute([$sessionId]);
         $cartCount = (int)$cntStmt->fetchColumn();
 
-        echo json_encode(['ok' => true, 'cart_count' => $cartCount]);
+        echo json_encode([
+            'ok'             => true,
+            'cart_count'     => $cartCount,
+            'offer_discount' => $offerEval['discount_amount'],
+            'applied_offer'  => $offerEval['applied_offer'],
+        ]);
         exit;
     }
 
@@ -110,6 +126,7 @@ if ($slug !== '') {
 $product = $stmt->fetch();
 if (!$product) {
     require_once __DIR__ . '/../includes/bootstrap.php';
+require_once __DIR__ . '/../includes/offer_service.php';
     gwRenderErrorPage(404, 'This mural design could not be found.', 'The wallpaper you are looking for may be unavailable or moved. Explore our curated collections below.');
 }
 
@@ -158,6 +175,7 @@ $isFavorite = in_array($pid, gwGetWishlistProductIds($pdo), true);
 $cntStmt = $pdo->prepare('SELECT COALESCE(SUM(quantity), 0) FROM cart_items WHERE session_id = ?');
 $cntStmt->execute([$sessionId]);
 $initialCartCount = (int)$cntStmt->fetchColumn();
+$productOffers = gwOfferGetActiveOffersForProduct($pdo, $pid, (int)$product['category_id'], (string)($product['sku'] ?? ''));
 
 $mainImgSrc = $mediaList ? $mediaList[0]['src'] : ($colorways[0]['image_src'] ?? ($product['detail_img'] ?? ''));
 $firstVidSrc = '';
@@ -430,6 +448,28 @@ main>section{overflow-x:clip;position:relative;isolation:isolate}
         <span class="text-xs text-taupe" data-ar="(للمتر المربع)">(per m²)</span>
       </div>
 
+      <?php if (!empty($productOffers)): ?>
+      <div class="mt-4 p-4 rounded-xl bg-[#FAF8F4] border border-linen space-y-2" id="productOffersBox">
+        <p class="text-[10px] uppercase tracking-[.18em] font-semibold text-bronze" data-ar="العروض النشطة على هذا التصميم">Active Offers on This Mural</p>
+        <div class="space-y-1.5">
+          <?php foreach ($productOffers as $po): ?>
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-charcoal text-cream text-[10px] font-semibold shrink-0" data-ar="<?= e($po['badge']['short_ar']) ?>"><?= e($po['badge']['short_en']) ?></span>
+              <span class="font-medium text-charcoal truncate"><?= e($po['name']) ?></span>
+            </div>
+            <?php if (!empty($po['badge']['condition_en'])): ?>
+              <span class="text-[11px] font-medium text-bronze" data-ar="<?= e($po['badge']['condition_ar']) ?>"><?= e($po['badge']['condition_en']) ?></span>
+            <?php endif; ?>
+          </div>
+          <?php if (!empty($po['description'])): ?>
+            <p class="text-[11px] text-umber leading-relaxed"><?= e($po['description']) ?></p>
+          <?php endif; ?>
+          <?php endforeach; ?>
+        </div>
+      </div>
+      <?php endif; ?>
+
       <div class="mt-6">
         <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
           <h2 class="font-serif text-2xl font-medium tracking-[.03em] text-charcoal" data-ar="أدخل مقاس الجدار">ENTER WALL SIZE</h2>
@@ -488,14 +528,21 @@ main>section{overflow-x:clip;position:relative;isolation:isolate}
           </label>
         </div>
 
-        <div class="mt-5 pt-4 border-t border-linen flex items-end justify-between gap-4">
-          <div>
-            <span class="text-[11px] uppercase tracking-[.16em] text-umber block" data-ar="الإجمالي التقديري">Estimated Total</span>
-            <p class="font-serif text-4xl font-medium leading-none mt-1 text-charcoal"><span id="pTotal">6,907</span> <span class="text-base text-umber" data-ar="جنيه">EGP</span></p>
-          </div>
-          <div class="text-end text-xs text-umber leading-relaxed">
-            <div><span data-ar="مساحة الطباعة:">Print Area:</span> <b class="text-charcoal" id="pArea" dir="ltr">10.01 m²</b></div>
-            <div><span data-ar="الشرائح:">Panels:</span> <b class="text-charcoal" id="pPanels">4</b> · <span data-ar="٣–٥ أيام">3–5 days</span></div>
+        <div class="mt-5 pt-4 border-t border-linen space-y-2.5">
+          <div id="pOfferStatus" class="hidden text-xs px-3.5 py-2 rounded-lg border"></div>
+          <div class="flex items-end justify-between gap-4">
+            <div>
+              <span class="text-[11px] uppercase tracking-[.16em] text-umber block" data-ar="الإجمالي التقديري">Estimated Total</span>
+              <div class="flex items-baseline gap-2.5 mt-1">
+                <p class="font-serif text-4xl font-medium leading-none text-charcoal"><span id="pTotal">6,907</span> <span class="text-base text-umber" data-ar="جنيه">EGP</span></p>
+                <s id="pOrigTotal" class="hidden text-base text-taupe"></s>
+              </div>
+              <p id="pOfferSavingsLine" class="hidden text-xs font-medium text-[#1E6B43] mt-1"></p>
+            </div>
+            <div class="text-end text-xs text-umber leading-relaxed">
+              <div><span data-ar="مساحة الطباعة:">Print Area:</span> <b class="text-charcoal" id="pArea" dir="ltr">10.01 m²</b></div>
+              <div><span data-ar="الشرائح:">Panels:</span> <b class="text-charcoal" id="pPanels">4</b> · <span data-ar="٣–٥ أيام">3–5 days</span></div>
+            </div>
           </div>
         </div>
 
@@ -781,6 +828,38 @@ var productSku=<?= json_encode((string)($product['sku'] ?? ''), JSON_UNESCAPED_U
 var productNameEn=<?= json_encode((string)$product['name_en'], JSON_UNESCAPED_UNICODE) ?>;
 var productNameAr=<?= json_encode((string)$product['name_ar'], JSON_UNESCAPED_UNICODE) ?>;
 var initialCartCount=<?= $initialCartCount ?>;
+var productOffers=<?= json_encode($productOffers, JSON_UNESCAPED_UNICODE) ?>;
+
+function evaluateProductOffersClient(offers, originalSubtotal, areaM2){
+  var best=null,bestDisc=0,nextUnlock=null;
+  if(!Array.isArray(offers)||originalSubtotal<=0||areaM2<=0){
+    return {applied:null,discount:0,nextUnlock:null};
+  }
+  offers.forEach(function(o){
+    var minArea=Number(o.min_area_m2||0);
+    var minOrder=Number(o.min_order_amount||0);
+    if(minArea>0 && (areaM2+0.0001)<minArea){
+      var missing=Math.max(0,minArea-areaM2);
+      if(!nextUnlock||missing<nextUnlock.missing){
+        nextUnlock={offer:o,missing:missing};
+      }
+      return;
+    }
+    if(minOrder>0 && (originalSubtotal+0.0001)<minOrder){
+      return;
+    }
+    var val=Number(o.discount_value||0);
+    if(val<=0)return;
+    var disc=o.discount_type==='fixed'?val:(originalSubtotal*Math.min(100,val))/100;
+    var cap=o.max_discount_amount!==null&&o.max_discount_amount!==undefined?Number(o.max_discount_amount):0;
+    if(cap>0&&disc>cap)disc=cap;
+    disc=Math.min(originalSubtotal,Math.round(disc*100)/100);
+    if(disc<=0)return;
+    var better=!best||disc>bestDisc+0.005||(Math.abs(disc-bestDisc)<=0.005&&(minArea<Number(best.min_area_m2||0)-0.0001||(Math.abs(minArea-Number(best.min_area_m2||0))<=0.0001&&Number(o.id)>Number(best.id))));
+    if(better){best=o;bestDisc=disc;}
+  });
+  return {applied:best,discount:bestDisc,nextUnlock:nextUnlock};
+}
 
 if(document.getElementById('cartCnt')&&initialCartCount>0){
   document.getElementById('cartCnt').textContent=initialCartCount;
@@ -851,18 +930,57 @@ function updatePrice(){
   presetBtns.forEach(function(b){b.classList.toggle('on',Number(b.getAttribute('data-w'))===w&&Number(b.getAttribute('data-h'))===h)});
   var net=(w*h)/10000;
   var bill=pMargin.checked?net*1.1:net;
-  var total=Math.round(bill*curMat.price+(pInstall.checked?bill*120:0));
+  var printBase=Math.round(bill*curMat.price*100)/100;
+  var installCost=pInstall.checked?Math.round(bill*120*100)/100:0;
+  var offerRes=evaluateProductOffersClient(productOffers,printBase,bill);
+  var offerDisc=offerRes.discount||0;
+  var origTotal=Math.round(printBase+installCost);
+  var total=Math.round(Math.max(0,printBase-offerDisc)+installCost);
   var panels=Math.max(1,Math.ceil(w/95));
   var ar=lang==='ar';
-  $('#unitPrice').textContent=curMat.price;
-  if($('#unitOld'))$('#unitOld').textContent=curMat.old;
+  var effRate=bill>0?Math.round(Math.max(0,printBase-offerDisc)/bill):curMat.price;
+  $('#unitPrice').textContent=offerDisc>0?effRate:curMat.price;
+  if($('#unitOld'))$('#unitOld').textContent=offerDisc>0?curMat.price:curMat.old;
   if($('#toneLabel'))$('#toneLabel').textContent=ar?curTone.ar:curTone.en;
   $('#pArea').textContent=bill.toFixed(2)+' m²';
   $('#pPanels').textContent=panels;
   $('#pTotal').textContent=total.toLocaleString();
+  var origEl=$('#pOrigTotal'),saveEl=$('#pOfferSavingsLine'),statEl=$('#pOfferStatus');
+  if(offerDisc>0&&offerRes.applied){
+    if(origEl){origEl.textContent=origTotal.toLocaleString()+' '+(ar?'جنيه':'EGP');origEl.classList.remove('hidden');}
+    if(saveEl){
+      saveEl.textContent=ar
+        ?('تم تطبيق عرض: '+offerRes.applied.name+' (−'+Math.round(offerDisc).toLocaleString()+' جنيه)')
+        :('Offer applied: '+offerRes.applied.name+' (−'+Math.round(offerDisc).toLocaleString()+' EGP)');
+      saveEl.classList.remove('hidden');
+    }
+    if(statEl){
+      statEl.className='text-xs px-3.5 py-2 rounded-lg border bg-[#EEF7F1] border-[#BFE2CC] text-[#1E6B43] font-medium';
+      statEl.textContent=ar
+        ?(offerRes.applied.badge.pill_ar+' — تم تفعيل الخصم تلقائياً لمساحة '+bill.toFixed(2)+' م²')
+        :(offerRes.applied.badge.pill_en+' — Applied automatically for '+bill.toFixed(2)+' m²');
+    }
+  }else{
+    if(origEl)origEl.classList.add('hidden');
+    if(saveEl)saveEl.classList.add('hidden');
+    if(statEl){
+      if(offerRes.nextUnlock&&offerRes.nextUnlock.offer){
+        var uo=offerRes.nextUnlock.offer;
+        var need=offerRes.nextUnlock.missing.toFixed(2);
+        statEl.className='text-xs px-3.5 py-2 rounded-lg border bg-[#FAF8F4] border-linen text-bronze font-medium';
+        statEl.textContent=ar
+          ?('أضف '+need+' م² إضافية للحصول على '+uo.badge.short_ar+' ('+uo.name+')')
+          :('Add '+need+' m² more to unlock '+uo.badge.short_en+' ('+uo.name+')');
+      }else{
+        statEl.className='hidden';
+      }
+    }
+  }
+  var offerMsgEn=offerDisc>0&&offerRes.applied?(' - Offer: '+offerRes.applied.name+' (-'+Math.round(offerDisc).toLocaleString()+' EGP)'):'';
+  var offerMsgAr=offerDisc>0&&offerRes.applied?(' - العرض: '+offerRes.applied.name+' (-'+Math.round(offerDisc).toLocaleString()+' جنيه)'):'';
   var msg=ar
-    ?'مرحباً Gray Walls، أريد طلب تصميم '+productNameAr+' ('+productSku+') - اللون: '+curTone.ar+' - المقاس: '+w+'×'+h+' سم ('+bill.toFixed(2)+' م²) - الخامة: '+curMat.ar+(pInstall.checked?' مع التركيب':'')+' - الإجمالي: '+total.toLocaleString()+' جنيه.'
-    :'Hello Gray Walls, I would like to order '+productNameEn+' ('+productSku+') - Tone: '+curTone.en+' - Size: '+w+'x'+h+' cm ('+bill.toFixed(2)+' m²) - Material: '+curMat.en+(pInstall.checked?' + Installation':'')+' - Total: '+total.toLocaleString()+' EGP.';
+    ?'مرحباً Gray Walls، أريد طلب تصميم '+productNameAr+' ('+productSku+') - اللون: '+curTone.ar+' - المقاس: '+w+'×'+h+' سم ('+bill.toFixed(2)+' م²) - الخامة: '+curMat.ar+(pInstall.checked?' مع التركيب':'')+offerMsgAr+' - الإجمالي: '+total.toLocaleString()+' جنيه.'
+    :'Hello Gray Walls, I would like to order '+productNameEn+' ('+productSku+') - Tone: '+curTone.en+' - Size: '+w+'x'+h+' cm ('+bill.toFixed(2)+' m²) - Material: '+curMat.en+(pInstall.checked?' + Installation':'')+offerMsgEn+' - Total: '+total.toLocaleString()+' EGP.';
   $('#waOrderBtn').href='https://wa.me/'+<?= json_encode($gwWaProd) ?>+'?text='+encodeURIComponent(msg);
 }
 

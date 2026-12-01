@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/bootstrap.php';
+require_once __DIR__ . '/offer_service.php';
 require_once __DIR__ . '/../admin/includes/upload_helper.php';
 
 if (!defined('GW_CUSTOM_MIN_WIDTH_CM')) {
@@ -14,14 +15,11 @@ if (!defined('GW_CUSTOM_MIN_WIDTH_CM')) {
     define('GW_CUSTOM_MARGIN_MULTIPLIER', 1.1);
 }
 
-/**
- * Load active designs and materials for the shared Custom Wall Designer studio.
- */
 function gwLoadCustomDesignerCatalog(PDO $pdo, int $designLimit = 8): array
 {
     $designLimit = max(1, min(30, $designLimit));
     $designs = $pdo->query("
-        SELECT p.id, p.sku, p.slug, p.name_en, p.name_ar, p.detail_img,
+        SELECT p.id, p.category_id, p.sku, p.slug, p.name_en, p.name_ar, p.detail_img,
                (SELECT pm.src FROM product_media pm WHERE pm.product_id = p.id AND pm.media_type = 'img' ORDER BY pm.sort_order ASC, pm.id ASC LIMIT 1) AS main_img
         FROM products p
         WHERE p.is_active = 1 AND COALESCE(p.sku, '') <> 'GW-KIT'
@@ -213,7 +211,7 @@ function gwHandleCustomWallAddToCart(PDO $pdo, array $post, array $files, string
     $prod = null;
     if ($prodId > 0) {
         $pStmt = $pdo->prepare("
-            SELECT p.id, p.sku, p.slug, p.name_en, p.name_ar, p.detail_img, p.base_price,
+            SELECT p.id, p.category_id, p.sku, p.slug, p.name_en, p.name_ar, p.detail_img, p.base_price,
                    (SELECT pm.src FROM product_media pm WHERE pm.product_id = p.id AND pm.media_type = 'img' ORDER BY pm.sort_order ASC, pm.id ASC LIMIT 1) AS main_img
             FROM products p
             WHERE p.id = ? AND p.is_active = 1
@@ -230,7 +228,7 @@ function gwHandleCustomWallAddToCart(PDO $pdo, array $post, array $files, string
     if (!$prod) {
         if ($hasUpload) {
             $fallbackProd = $pdo->query("
-                SELECT p.id, p.sku, p.slug, p.name_en, p.name_ar, p.detail_img, p.base_price,
+                SELECT p.id, p.category_id, p.sku, p.slug, p.name_en, p.name_ar, p.detail_img, p.base_price,
                        (SELECT pm.src FROM product_media pm WHERE pm.product_id = p.id AND pm.media_type = 'img' ORDER BY pm.sort_order ASC, pm.id ASC LIMIT 1) AS main_img
                 FROM products p
                 WHERE p.is_active = 1 AND COALESCE(p.sku, '') <> 'GW-KIT'
@@ -281,6 +279,23 @@ function gwHandleCustomWallAddToCart(PDO $pdo, array $post, array $files, string
         $includeInstall,
         $qty
     );
+
+    $exactNetArea = ($pricing['width_cm'] * $pricing['height_cm']) / 10000.0;
+    $exactBillArea = $safetyMargin ? ($exactNetArea * GW_CUSTOM_MARGIN_MULTIPLIER) : $exactNetArea;
+    $offerEval = gwOfferEvaluateWallItem(
+        $pdo,
+        (int)$prod['id'],
+        (int)($prod['category_id'] ?? 0),
+        (string)($prod['sku'] ?? ''),
+        (float)$mat['price_per_m2'],
+        $exactBillArea,
+        $pricing['quantity']
+    );
+    $pricing['original_print_cost'] = $offerEval['original_subtotal'];
+    $pricing['offer_discount'] = $offerEval['discount_amount'];
+    $pricing['print_cost'] = $offerEval['final_subtotal'];
+    $pricing['total_price'] = round($offerEval['final_subtotal'] + $pricing['install_cost'], 2);
+    $pricing['applied_offer'] = $offerEval['applied_offer'];
 
     $cwStmt = $pdo->prepare('SELECT id FROM product_colorways WHERE product_id = ? ORDER BY sort_order ASC, id ASC LIMIT 1');
     $cwStmt->execute([(int)$prod['id']]);
@@ -356,6 +371,8 @@ function gwHandleCustomWallAddToCart(PDO $pdo, array $post, array $files, string
         'custom_image_path'   => $customImagePath,
         'preview_image'       => $effectivePreview,
         'notes'               => $customNote,
+        'offer_discount'      => $pricing['offer_discount'] ?? 0.0,
+        'applied_offer'       => $pricing['applied_offer'] ?? null,
         'created_at'          => date('Y-m-d H:i:s'),
     ];
 

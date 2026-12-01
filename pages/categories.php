@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/bootstrap.php';
+require_once __DIR__ . '/../includes/offer_service.php';
 
 function imgUrl(string $src, int $w = 1200): string {
     return gwImgUrl($src, $w);
@@ -64,7 +65,10 @@ foreach ($catRows as $idx => $r) {
         $descAr = 'تصاميم ' . $nameAr . ' مطبوعة حسب مقاس جدارك بدقة عالية.';
     }
 
+    $catOffer = gwOfferGetCategoryDisplaySummary($pdo, (int)$r['id']);
+
     $categories[] = [
+        'id' => (int)$r['id'],
         'num' => sprintf('%02d', $idx + 1),
         'slug' => $slug,
         'nameEn' => $nameEn,
@@ -73,6 +77,8 @@ foreach ($catRows as $idx => $r) {
         'descAr' => $descAr,
         'count' => $count,
         'minPrice' => $minPrice,
+        'offerBadgeEn' => $catOffer ? (string)$catOffer['badge']['pill_en'] : '',
+        'offerBadgeAr' => $catOffer ? (string)$catOffer['badge']['pill_ar'] : '',
         'img' => imgUrl($primaryRaw, 1200),
         'alt' => imgUrl($altRaw, 1200),
         'url' => 'search.php?category=' . rawurlencode($slug),
@@ -197,7 +203,12 @@ img{display:block;max-width:100%}
       <a href="<?= e($heroCat['url']) ?>" class="cat-hero block text-white">
         <img loading="eager" src="<?= e($heroCat['img']) ?>" alt="<?= e($heroCat['nameEn']) ?>" onerror="this.onerror=null;this.src='assets/wall-art-hires.jpg'">
         <div class="relative z-10 p-7 sm:p-12 lg:p-14 flex flex-col justify-end min-h-[420px] max-w-2xl">
-          <span class="text-[11px] uppercase tracking-[.2em] text-lightbronze font-medium block mb-2" dir="ltr"><?= e($heroCat['num']) ?> · FEATURED</span>
+          <div class="flex flex-wrap items-center gap-2.5 mb-2">
+            <span class="text-[11px] uppercase tracking-[.2em] text-lightbronze font-medium" dir="ltr"><?= e($heroCat['num']) ?> · FEATURED</span>
+            <?php if (!empty($heroCat['offerBadgeEn'])): ?>
+              <span class="inline-flex items-center px-3 py-1 rounded-full bg-lightbronze text-charcoal text-[11px] font-semibold" data-ar="<?= e($heroCat['offerBadgeAr']) ?>"><?= e($heroCat['offerBadgeEn']) ?></span>
+            <?php endif; ?>
+          </div>
           <h2 class="font-serif font-medium text-[clamp(32px,4vw,52px)] leading-[1.08]" data-ar="<?= e($heroCat['nameAr']) ?>"><?= e($heroCat['nameEn']) ?></h2>
           <p class="mt-3 text-sm sm:text-base text-white/85 leading-relaxed" data-ar="<?= e($heroCat['descAr']) ?>"><?= e($heroCat['descEn']) ?></p>
           <div class="mt-6 flex flex-wrap items-center gap-5 text-xs text-white/90">
@@ -221,6 +232,9 @@ img{display:block;max-width:100%}
               <div class="cat-frame">
                 <img class="main" loading="lazy" src="<?= e($cat['img']) ?>" alt="<?= e($cat['nameEn']) ?>" onerror="this.onerror=null;this.src='assets/wall-art-hires.jpg'">
                 <img class="alt" loading="lazy" src="<?= e($cat['alt']) ?>" alt="" onerror="this.onerror=null;this.src='assets/wall-art-hires.jpg'">
+                <?php if (!empty($cat['offerBadgeEn'])): ?>
+                  <span class="absolute top-3 end-3 z-10 px-3 py-1 rounded-full bg-charcoal text-cream text-[11px] font-semibold shadow-sm" data-ar="<?= e($cat['offerBadgeAr']) ?>"><?= e($cat['offerBadgeEn']) ?></span>
+                <?php endif; ?>
               </div>
 
               <div class="pt-4 flex items-start justify-between gap-4">

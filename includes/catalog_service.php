@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/bootstrap.php';
+require_once __DIR__ . '/offer_service.php';
 
 if (!function_exists('gwCatalogParseMulti')) {
     function gwCatalogParseMulti($raw): array
@@ -228,7 +229,46 @@ if (!function_exists('gwCatalogQuery')) {
         }
 
         if ($saleOnly) {
-            $where[] = 'p.discount_pct > 0';
+            $activeOffers = gwOfferGetActiveOffers($pdo);
+            $saleOrParts = ['p.discount_pct > 0'];
+            $hasAllOffer = false;
+            $offerPids = [];
+            $offerCids = [];
+            foreach ($activeOffers as $ao) {
+                $sc = (string)($ao['scope_type'] ?? '');
+                if ($sc === 'all') {
+                    $hasAllOffer = true;
+                    break;
+                }
+                if ($sc === 'single_product' || $sc === 'selected_products') {
+                    foreach (($ao['product_ids'] ?? []) as $opid) {
+                        $offerPids[(int)$opid] = (int)$opid;
+                    }
+                } elseif ($sc === 'selected_categories') {
+                    foreach (($ao['category_ids'] ?? []) as $ocid) {
+                        $offerCids[(int)$ocid] = (int)$ocid;
+                    }
+                }
+            }
+            if ($hasAllOffer) {
+                $saleOrParts[] = "UPPER(COALESCE(p.sku, '')) <> 'GW-KIT'";
+            } else {
+                if (!empty($offerPids)) {
+                    $ph = implode(',', array_fill(0, count($offerPids), '?'));
+                    $saleOrParts[] = "(p.id IN ({$ph}) AND UPPER(COALESCE(p.sku, '')) <> 'GW-KIT')";
+                    foreach ($offerPids as $opid) {
+                        $params[] = $opid;
+                    }
+                }
+                if (!empty($offerCids)) {
+                    $ph = implode(',', array_fill(0, count($offerCids), '?'));
+                    $saleOrParts[] = "(p.category_id IN ({$ph}) AND UPPER(COALESCE(p.sku, '')) <> 'GW-KIT')";
+                    foreach ($offerCids as $ocid) {
+                        $params[] = $ocid;
+                    }
+                }
+            }
+            $where[] = '(' . implode(' OR ', $saleOrParts) . ')';
         }
 
         if ($newOnly) {
@@ -411,6 +451,16 @@ if (!function_exists('gwCatalogQuery')) {
             $effectivePrice = (float)($r['sale_price'] ?: $r['base_price']);
             $price = (int)round($effectivePrice);
             $oldPrice = $r['old_price'] !== null && (float)$r['old_price'] > 0 ? (int)round((float)$r['old_price']) : null;
+            $offerSummary = gwOfferGetProductDisplaySummary($pdo, $pid, (int)$r['category_id'], (string)($r['sku'] ?? ''), $effectivePrice);
+            if (!empty($offerSummary['has_immediate_discount'])) {
+                $discUnit = (int)round((float)$offerSummary['discounted_unit_price']);
+                if ($discUnit < $price) {
+                    if ($oldPrice === null || $oldPrice <= $price) {
+                        $oldPrice = $price;
+                    }
+                    $price = $discUnit;
+                }
+            }
             $mainSrc = (string)(($r['main_img'] ?? '') ?: ($r['detail_img'] ?? ''));
             $altSrc = (string)(($r['alt_img'] ?? '') ?: (($r['alt_media_img'] ?? '') ?: $mainSrc));
             $roomsArr = array_values(array_filter(array_map('trim', explode(',', (string)($r['rooms'] ?? '')))));
@@ -433,6 +483,16 @@ if (!function_exists('gwCatalogQuery')) {
                 'oldPrice' => $oldPrice,
                 'discount' => (int)($r['discount_pct'] ?? 0),
                 'isNew' => !empty($r['is_new']),
+                'offerHas' => !empty($offerSummary['has_offer']),
+                'offerImmediate' => !empty($offerSummary['has_immediate_discount']),
+                'offerBadgeEn' => (string)($offerSummary['badge_en'] ?? ''),
+                'offerBadgeAr' => (string)($offerSummary['badge_ar'] ?? ''),
+                'offerShortEn' => (string)($offerSummary['short_en'] ?? ''),
+                'offerShortAr' => (string)($offerSummary['short_ar'] ?? ''),
+                'offerCondEn' => (string)($offerSummary['condition_en'] ?? ''),
+                'offerCondAr' => (string)($offerSummary['condition_ar'] ?? ''),
+                'offerName' => (string)($offerSummary['offer_name'] ?? ''),
+                'offerMinArea' => (float)($offerSummary['min_area_m2'] ?? 0.0),
                 'img' => gwImgUrl($mainSrc, 800),
                 'imgLg' => gwImgUrl($mainSrc, 1000),
                 'thumb' => gwImgUrl($mainSrc, 160),

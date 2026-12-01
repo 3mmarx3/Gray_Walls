@@ -60,7 +60,7 @@ function gwRenderCustomWallDesigner(PDO $pdo, array $opts = []): void
         }
         if (!$foundInList) {
             $extraStmt = $pdo->prepare("
-                SELECT p.id, p.sku, p.slug, p.name_en, p.name_ar, p.detail_img,
+                SELECT p.id, p.category_id, p.sku, p.slug, p.name_en, p.name_ar, p.detail_img,
                        (SELECT pm.src FROM product_media pm WHERE pm.product_id = p.id AND pm.media_type = 'img' ORDER BY pm.sort_order ASC, pm.id ASC LIMIT 1) AS main_img
                 FROM products p
                 WHERE p.id = ? AND p.is_active = 1
@@ -102,6 +102,23 @@ function gwRenderCustomWallDesigner(PDO $pdo, array $opts = []): void
     $initW = max(GW_CUSTOM_MIN_WIDTH_CM, min(GW_CUSTOM_MAX_WIDTH_CM, (int)($opts['pre_width'] ?? 350)));
     $initH = max(GW_CUSTOM_MIN_HEIGHT_CM, min(GW_CUSTOM_MAX_HEIGHT_CM, (int)($opts['pre_height'] ?? 260)));
     $initPricing = gwCalculateCustomWallPricing($initW, $initH, (float)$defaultMat['price_per_m2'], true, false, 1);
+
+    $offersByDesign = [];
+    foreach ($designs as $dRow) {
+        $did = (int)$dRow['id'];
+        $meta = gwOfferResolveProductMeta($pdo, $did, (int)($dRow['category_id'] ?? 0), (string)($dRow['sku'] ?? ''));
+        $offersByDesign[(string)$did] = gwOfferGetActiveOffersForProduct($pdo, $did, (int)$meta['category_id'], (string)$meta['sku']);
+    }
+    $fallbackUploadOffers = [];
+    foreach (gwOfferGetActiveOffers($pdo) as $ao) {
+        if ((string)$ao['scope_type'] === 'all') {
+            $fallbackUploadOffers[] = gwOfferSerializeForClient($ao);
+        }
+    }
+    $initMeta = gwOfferResolveProductMeta($pdo, (int)$defaultDes['id'], (int)($defaultDes['category_id'] ?? 0), (string)($defaultDes['sku'] ?? ''));
+    $initExactBill = (($initW * $initH) / 10000.0) * GW_CUSTOM_MARGIN_MULTIPLIER;
+    $initOfferEval = gwOfferEvaluateWallItem($pdo, (int)$defaultDes['id'], (int)$initMeta['category_id'], (string)$initMeta['sku'], (float)$defaultMat['price_per_m2'], $initExactBill, 1);
+    $initPricing['total_price'] = $initOfferEval['final_subtotal'];
 
     $csrfToken = gwCsrfToken();
     $apiUrl = gwUrl('api/custom_wall_cart.php');
@@ -479,7 +496,11 @@ function gwRenderCustomWallDesigner(PDO $pdo, array $opts = []): void
         <div class="flex flex-col sm:flex-row sm:items-center justify-between xl:justify-end gap-5 sm:gap-6 pt-6 xl:pt-0 border-t xl:border-t-0 border-white/10">
           <div>
             <span class="text-[10px] tracking-[.18em] uppercase text-lightbronze block" data-ar="التكلفة التقديرية الإجمالية">Estimated Total</span>
-            <p class="font-serif text-4xl sm:text-5xl font-medium mt-0.5 leading-none"><span id="resTotal"><?= number_format((int)round($initPricing['total_price'])) ?></span> <span class="text-base text-greige" data-ar="جنيه">EGP</span></p>
+            <div class="flex items-baseline gap-2.5 mt-0.5">
+              <p class="font-serif text-4xl sm:text-5xl font-medium leading-none"><span id="resTotal"><?= number_format((int)round($initPricing['total_price'])) ?></span> <span class="text-base text-greige" data-ar="جنيه">EGP</span></p>
+              <s id="resOrigTotal" class="hidden text-sm text-greige"></s>
+            </div>
+            <p id="resOfferRow" class="hidden text-[11px] text-emerald-300 font-medium mt-1.5"></p>
             <p id="resInstallRow" class="text-[11px] text-lightbronze mt-1.5" style="display:none"><span data-ar="شامل التركيب:">Includes installation:</span> <b id="resInstallCost" dir="ltr">0 EGP</b></p>
           </div>
 
@@ -524,8 +545,47 @@ function gwRenderCustomWallDesigner(PDO $pdo, array $opts = []): void
     cartUrl: <?= json_encode($cartUrl) ?>,
     checkoutUrl: <?= json_encode($checkoutUrl) ?>,
     source: <?= json_encode($source) ?>,
-    waPhone: <?= json_encode($waPhone) ?>
+    waPhone: <?= json_encode($waPhone) ?>,
+    offersByDesign: <?= json_encode($offersByDesign, JSON_UNESCAPED_UNICODE) ?>,
+    fallbackUploadOffers: <?= json_encode($fallbackUploadOffers, JSON_UNESCAPED_UNICODE) ?>
   };
+
+  function evalStudioOffers(designId, isUpload, originalSubtotal, totalAreaM2) {
+    var list = isUpload
+      ? (Array.isArray(CONFIG.fallbackUploadOffers) ? CONFIG.fallbackUploadOffers : [])
+      : (CONFIG.offersByDesign && Array.isArray(CONFIG.offersByDesign[String(designId)]) ? CONFIG.offersByDesign[String(designId)] : []);
+    var best = null, bestDisc = 0, nextUnlock = null;
+    if (!list.length || originalSubtotal <= 0 || totalAreaM2 <= 0) {
+      return { applied: null, discount: 0, nextUnlock: null };
+    }
+    list.forEach(function(o) {
+      var minArea = Number(o.min_area_m2 || 0);
+      var minOrder = Number(o.min_order_amount || 0);
+      if (minArea > 0 && (totalAreaM2 + 0.0001) < minArea) {
+        var missing = Math.max(0, minArea - totalAreaM2);
+        if (!nextUnlock || missing < nextUnlock.missing) {
+          nextUnlock = { offer: o, missing: missing };
+        }
+        return;
+      }
+      if (minOrder > 0 && (originalSubtotal + 0.0001) < minOrder) {
+        return;
+      }
+      var val = Number(o.discount_value || 0);
+      if (val <= 0) return;
+      var disc = o.discount_type === 'fixed' ? val : (originalSubtotal * Math.min(100, val)) / 100;
+      var cap = o.max_discount_amount !== null && o.max_discount_amount !== undefined ? Number(o.max_discount_amount) : 0;
+      if (cap > 0 && disc > cap) disc = cap;
+      disc = Math.min(originalSubtotal, Math.round(disc * 100) / 100);
+      if (disc <= 0) return;
+      var better = !best || disc > bestDisc + 0.005 || (Math.abs(disc - bestDisc) <= 0.005 && (minArea < Number(best.min_area_m2 || 0) - 0.0001 || (Math.abs(minArea - Number(best.min_area_m2 || 0)) <= 0.0001 && Number(o.id) > Number(best.id))));
+      if (better) {
+        best = o;
+        bestDisc = disc;
+      }
+    });
+    return { applied: best, discount: bestDisc, nextUnlock: nextUnlock };
+  }
 
   var frame = q('#wallFrame');
   var wallBg = q('#wallBg');
@@ -685,10 +745,15 @@ function gwRenderCustomWallDesigner(PDO $pdo, array $opts = []): void
 
     var net = (w * h) / 10000;
     var bill = (calcMargin && calcMargin.checked) ? net * 1.1 : net;
+    var totalAreaM2 = bill * qty;
     var panels = Math.max(1, Math.ceil(w / 95));
-    var matCost = bill * curMat.price * qty;
-    var instCost = (calcInstall && calcInstall.checked) ? bill * 120 * qty : 0;
-    var total = Math.round(matCost + instCost);
+    var matCost = Math.round(bill * curMat.price * qty * 100) / 100;
+    var offerRes = evalStudioOffers(curDes.id, !!curDes.isCustomUpload, matCost, totalAreaM2);
+    var offerDisc = offerRes.discount || 0;
+    var discountedMatCost = Math.max(0, Math.round((matCost - offerDisc) * 100) / 100);
+    var instCost = (calcInstall && calcInstall.checked) ? Math.round(bill * 120 * qty * 100) / 100 : 0;
+    var origTotal = Math.round(matCost + instCost);
+    var total = Math.round(discountedMatCost + instCost);
 
     var ar = isAr();
     var cur = ar ? 'جنيه' : 'EGP';
@@ -702,6 +767,33 @@ function gwRenderCustomWallDesigner(PDO $pdo, array $opts = []): void
     if (q('#resBillArea')) q('#resBillArea').textContent = bill.toFixed(2) + ' m²';
     if (q('#resMat')) q('#resMat').textContent = ar ? curMat.ar : curMat.en;
     if (q('#resRate')) q('#resRate').textContent = curMat.price + ' ' + cur;
+
+    var origEl = q('#resOrigTotal');
+    var offerRow = q('#resOfferRow');
+    if (offerDisc > 0 && offerRes.applied) {
+      if (origEl) {
+        origEl.textContent = origTotal.toLocaleString() + ' ' + cur;
+        origEl.classList.remove('hidden');
+      }
+      if (offerRow) {
+        offerRow.className = 'text-[11px] text-emerald-300 font-medium mt-1.5';
+        offerRow.textContent = ar
+          ? (offerRes.applied.badge.short_ar + ' (' + offerRes.applied.name + ') · وفر ' + Math.round(offerDisc).toLocaleString() + ' ' + cur)
+          : (offerRes.applied.badge.short_en + ' (' + offerRes.applied.name + ') · Save ' + Math.round(offerDisc).toLocaleString() + ' ' + cur);
+      }
+    } else {
+      if (origEl) origEl.classList.add('hidden');
+      if (offerRow) {
+        if (offerRes.nextUnlock && offerRes.nextUnlock.offer) {
+          offerRow.className = 'text-[11px] text-lightbronze font-medium mt-1.5';
+          offerRow.textContent = ar
+            ? ('أضف ' + offerRes.nextUnlock.missing.toFixed(2) + ' م² إضافية للحصول على ' + offerRes.nextUnlock.offer.badge.short_ar)
+            : ('Add ' + offerRes.nextUnlock.missing.toFixed(2) + ' m² more for ' + offerRes.nextUnlock.offer.badge.short_en);
+        } else {
+          offerRow.className = 'hidden';
+        }
+      }
+    }
 
     var instRow = q('#resInstallRow');
     if (instRow) instRow.style.display = (calcInstall && calcInstall.checked) ? 'block' : 'none';

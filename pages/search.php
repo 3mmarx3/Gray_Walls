@@ -491,7 +491,9 @@ gwRenderProductCardJsHelper();
                 <button type="button" class="gw-pcard-wish<?= $isSaved ? ' is-saved' : '' ?>" data-wish-id="<?= (int)$p['id'] ?>" aria-pressed="<?= $isSaved ? 'true' : 'false' ?>" aria-label="<?= $isSaved ? 'Remove from wishlist' : 'Add to wishlist' ?>">
                   <svg viewBox="0 0 24 24"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
                 </button>
-                <?php if ($p['discount'] > 0): ?>
+                <?php if (!empty($p['offerHas']) && !empty($p['offerShortEn'])): ?>
+                  <span class="gw-pcard-offer-pill" data-ar="<?= e((string)($p['offerShortAr'] ?: $p['offerShortEn'])) ?>"><?= e((string)$p['offerShortEn']) ?></span>
+                <?php elseif ($p['discount'] > 0): ?>
                   <span class="gw-pcard-badge"><?= (int)$p['discount'] ?>%</span>
                 <?php elseif ($p['isNew']): ?>
                   <span class="gw-pcard-new" data-ar="جديد">New</span>
@@ -525,6 +527,9 @@ gwRenderProductCardJsHelper();
                     <b class="gw-pcard-price-regular"><?= (int)$p['price'] ?> <span data-ar="جنيه/م²">EGP/m²</span></b>
                   <?php endif; ?>
                 </div>
+                <?php if (!empty($p['offerHas']) && !empty($p['offerBadgeEn'])): ?>
+                  <span class="gw-pcard-offer-note" data-ar="<?= e((string)($p['offerBadgeAr'] ?: $p['offerBadgeEn'])) ?>"><?= e((string)$p['offerBadgeEn']) ?></span>
+                <?php endif; ?>
               </a>
             </article>
           <?php endforeach; ?>
