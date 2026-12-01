@@ -200,6 +200,9 @@ img{display:block;max-width:100%}
 .gw-pcard:hover .gw-pcard-img{transform:scale(1.05)}
 .gw-pcard:hover .gw-pcard-alt{opacity:1;transform:scale(1.05)}
 .gw-pcard-badge{position:absolute;top:0;inset-inline-end:9%;width:52px;height:78px;background:#222222;color:#F4F0E9;font-family:'TM Serif',Georgia,serif;font-size:17px;display:flex;align-items:center;justify-content:center;padding-bottom:12px;border-radius:0 0 999px 999px;z-index:2;pointer-events:none}
+.gw-pcard-offer-pill{position:absolute;top:12px;inset-inline-end:12px;max-width:calc(100% - 72px);background:#222222;color:#F4F0E9;font-size:10px;letter-spacing:.08em;text-transform:uppercase;font-weight:600;padding:5px 10px;border-radius:999px;z-index:3;pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 4px 12px rgba(0,0,0,.16)}
+[dir="rtl"] .gw-pcard-offer-pill{letter-spacing:0;text-transform:none;font-size:11px}
+.gw-pcard-offer-note{display:inline-flex;align-items:center;gap:5px;margin-top:6px;padding:3px 9px;border-radius:999px;background:#F7F5F0;border:1px solid #E5DFD5;color:#765338;font-size:11px;font-weight:600;line-height:1.3}
 .gw-pcard-new{position:absolute;top:58px;inset-inline-start:12px;background:#F4F0E9;color:#222222;font-size:10px;letter-spacing:.14em;text-transform:uppercase;font-weight:600;padding:4px 10px;border-radius:2px;z-index:2;pointer-events:none}
 .gw-pcard-actions{position:absolute;bottom:12px;inset-inline:12px;display:flex;align-items:center;justify-content:flex-end;gap:8px;z-index:3}
 .gw-pcard-btn{width:42px;height:42px;border-radius:50%;background:#ffffff;color:#222222;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;border:none;flex:none;box-shadow:0 4px 14px rgba(0,0,0,.14);transition:transform .25s,background .2s,color .2s,opacity .25s}
@@ -792,6 +795,14 @@ echo GrayWallsTracking::renderHeadScripts(gwBasePath());
       :'<b class="gw-pcard-price-regular">'+escHtml(p.price)+' '+unit+'</b>';
     var wishIds=Array.isArray(window.__GW_WISHLIST_IDS)?window.__GW_WISHLIST_IDS:[];
     var isSaved=wishIds.indexOf(Number(p.id))!==-1;
+    var hasOffer=!!p.offerHas;
+    var offerShort=ar?(p.offerShortAr||p.offerShortEn||''):(p.offerShortEn||'');
+    var offerBadge=ar?(p.offerBadgeAr||p.offerBadgeEn||''):(p.offerBadgeEn||'');
+    var topBadgeHtml=hasOffer&&offerShort
+      ?'<span class="gw-pcard-offer-pill">'+escHtml(offerShort)+'</span>'
+      :(p.discount?'<span class="gw-pcard-badge">'+escHtml(p.discount)+'%</span>':'');
+    var newBadgeHtml=(p.isNew&&!p.discount&&!hasOffer)?'<span class="gw-pcard-new">'+(ar?'جديد':'New')+'</span>':'';
+    var offerNoteHtml=(hasOffer&&offerBadge)?'<span class="gw-pcard-offer-note">'+escHtml(offerBadge)+'</span>':'';
     return '<article class="gw-pcard gw-zoom" data-product-id="'+escHtml(p.id)+'">'+
       '<div class="gw-pcard-media">'+
         '<a href="'+escHtml(p.url)+'" class="block w-full h-full">'+
@@ -799,8 +810,8 @@ echo GrayWallsTracking::renderHeadScripts(gwBasePath());
           '<img class="gw-pcard-alt" loading="lazy" src="'+escHtml(p.alt||p.img)+'" alt="">'+
         '</a>'+
         '<button type="button" class="gw-pcard-wish'+(isSaved?' is-saved':'')+'" data-wish-id="'+escHtml(p.id)+'" aria-pressed="'+(isSaved?'true':'false')+'" aria-label="'+(isSaved?'Remove from wishlist':'Add to wishlist')+'"><svg viewBox="0 0 24 24"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg></button>'+
-        (p.discount?'<span class="gw-pcard-badge">'+escHtml(p.discount)+'%</span>':'')+
-        (p.isNew&&!p.discount?'<span class="gw-pcard-new">'+(ar?'جديد':'New')+'</span>':'')+
+        topBadgeHtml+
+        newBadgeHtml+
         '<div class="gw-pcard-actions">'+
           '<button type="button" class="gw-pcard-buy" data-buy-now="'+escHtml(p.id)+'" aria-label="Buy now"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg><span>'+(ar?'اطلب الآن':'Buy Now')+'</span></button>'+
           '<button type="button" class="gw-pcard-btn" data-qv="'+escHtml(p.id)+'" aria-label="Quick preview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>'+
@@ -811,6 +822,7 @@ echo GrayWallsTracking::renderHeadScripts(gwBasePath());
         (rawCat?'<span class="gw-pcard-cat">'+escHtml(rawCat)+'</span>':'')+
         '<div class="gw-pcard-title-row"><span class="gw-pcard-title">'+escHtml(rawName)+'</span>'+(sw?'<span class="gw-pcard-sw">'+sw+'</span>':'')+'</div>'+
         '<div class="gw-pcard-price">'+priceHtml+'</div>'+
+        offerNoteHtml+
       '</a>'+
     '</article>';
   }

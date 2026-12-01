@@ -175,18 +175,28 @@ $page_title = 'Pixels & Integrations';
                 </div>
             </div>
 
-            <!-- 3. Meta Pixel & CAPI -->
             <div class="bg-white border border-gray-100 p-6 space-y-4">
-                <div class="flex items-center justify-between">
-                    <h3 class="font-black text-base">3. Meta Pixel & Conversions API</h3>
-                    <div class="flex gap-4">
-                        <label class="inline-flex items-center gap-1.5 text-xs font-bold"><input type="checkbox" name="meta_pixel_enabled" <?= ($cfg['meta_pixel_enabled'] ?? '0') === '1' ? 'checked' : '' ?>> Browser Pixel</label>
-                        <label class="inline-flex items-center gap-1.5 text-xs font-bold"><input type="checkbox" name="meta_capi_enabled" <?= ($cfg['meta_capi_enabled'] ?? '0') === '1' ? 'checked' : '' ?>> Server CAPI</label>
+                <?php
+                    $metaIdCur = trim((string)($cfg['meta_pixel_id'] ?? ''));
+                    $metaIdValid = $metaIdCur !== '' && GrayWallsTracking::validateId('meta', $metaIdCur)['valid'];
+                    $metaPxOn = ($cfg['meta_pixel_enabled'] ?? '0') === '1';
+                    $metaCapiOn = ($cfg['meta_capi_enabled'] ?? '0') === '1';
+                    $metaStatusLabel = ($metaIdValid && $metaPxOn) ? 'Active' : ($metaIdCur !== '' ? 'Configured (Disabled)' : 'Not Configured');
+                    $metaStatusCls = ($metaIdValid && $metaPxOn) ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : ($metaIdCur !== '' ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-gray-100 text-gray-600 border-gray-200');
+                ?>
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2.5">
+                        <h3 class="font-black text-base">3. Meta Pixel &amp; Conversions API</h3>
+                        <span class="px-2 py-0.5 text-[10px] font-black uppercase tracking-wider border <?= $metaStatusCls ?>"><?= e($metaStatusLabel) ?></span>
+                    </div>
+                    <div class="flex items-center gap-4">
+                        <label class="inline-flex items-center gap-1.5 text-xs font-bold"><input type="checkbox" name="meta_pixel_enabled" <?= $metaPxOn ? 'checked' : '' ?>> Browser Pixel</label>
+                        <label class="inline-flex items-center gap-1.5 text-xs font-bold"><input type="checkbox" name="meta_capi_enabled" <?= $metaCapiOn ? 'checked' : '' ?>> Server CAPI</label>
                     </div>
                 </div>
                 <div class="grid sm:grid-cols-2 gap-3">
                     <div>
-                        <label class="block text-xs font-bold uppercase text-gray-500 mb-1">Meta Pixel ID</label>
+                        <label class="block text-xs font-bold uppercase text-gray-500 mb-1">Meta Pixel ID (Browser Pixel)</label>
                         <input type="text" name="meta_pixel_id" value="<?= e($cfg['meta_pixel_id'] ?? '') ?>" placeholder="123456789012345" class="w-full border border-gray-200 bg-[#f9f9f9] px-3 py-2 font-bold outline-none focus:border-black focus:bg-white transition-colors text-sm font-mono">
                     </div>
                     <div>
@@ -194,9 +204,13 @@ $page_title = 'Pixels & Integrations';
                         <input type="text" name="meta_test_event_code" value="<?= e($cfg['meta_test_event_code'] ?? '') ?>" placeholder="TEST12345" class="w-full border border-gray-200 bg-[#f9f9f9] px-3 py-2 font-bold outline-none focus:border-black focus:bg-white transition-colors text-sm font-mono">
                     </div>
                     <div class="sm:col-span-2">
-                        <label class="block text-xs font-bold uppercase text-gray-500 mb-1">Conversions API Access Token (Server Only — Never Exposed)</label>
+                        <label class="block text-xs font-bold uppercase text-gray-500 mb-1">Conversions API Access Token (Server Only — Never Exposed to Frontend)</label>
                         <input type="password" name="meta_capi_token" value="" placeholder="<?= !empty($cfg['meta_capi_token']) ? '•••••••• (Configured — leave blank to keep)' : 'Paste Meta CAPI access token' ?>" class="w-full border border-gray-200 bg-[#f9f9f9] px-3 py-2 font-bold outline-none focus:border-black focus:bg-white transition-colors text-sm">
                     </div>
+                </div>
+                <div class="pt-2 border-t border-gray-100 flex items-center justify-between gap-2 text-xs">
+                    <span class="text-gray-500 font-semibold">Events: PageView, ViewContent, Search, AddToCart, InitiateCheckout, AddPaymentInfo, Purchase, Lead, Contact</span>
+                    <a href="test.php" class="px-3 py-1.5 border border-black text-[10px] font-black uppercase tracking-wider text-black hover:bg-black hover:text-white transition-colors shrink-0">Test Connection</a>
                 </div>
             </div>
 

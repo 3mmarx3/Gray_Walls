@@ -89,7 +89,7 @@ if (!function_exists('pommy_secure_upload_image')) {
     function pommy_protect_upload_directory(string $dir): void {
         $htaccess = rtrim($dir, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . '.htaccess';
         if (!file_exists($htaccess)) {
-            $content = "# Disable script execution\n<FilesMatch \"\.(php|phtml|php3|php4|php5|php7|php8|phps|phar|inc|cgi|pl|sh)\$\">\n    Order allow,deny\n    Deny from all\n</FilesMatch>\n";
+            $content = "Options -Indexes\n<FilesMatch \"\\.(php|phtml|php3|php4|php5|php7|php8|phps|phar|inc|cgi|pl|sh|html|htm|svg)$\">\n    <IfModule mod_authz_core.c>\n        Require all denied\n    </IfModule>\n    <IfModule !mod_authz_core.c>\n        Order allow,deny\n        Deny from all\n    </IfModule>\n</FilesMatch>\n<IfModule mod_headers.c>\n    Header always set X-Content-Type-Options \"nosniff\"\n</IfModule>\n";
             @file_put_contents($htaccess, $content);
         }
     }

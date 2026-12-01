@@ -622,7 +622,6 @@ $gwNavBootData = [
       <div class="gw-nav-plain self-stretch flex items-center"><a class="nav-link" href="<?= e($gwHomePrefix . '#calculator') ?>" data-ar="حاسبة السعر">Calculator</a></div>
       <div class="gw-nav-plain self-stretch flex items-center"><a class="nav-link" href="<?= e($gwHomePrefix . '#materials') ?>" data-ar="الخامات">Materials</a></div>
       <div class="gw-nav-plain self-stretch flex items-center"><a class="nav-link" href="<?= e($gwHomePrefix . '#projects') ?>" data-ar="أعمالنا">Projects</a></div>
-      <div class="gw-nav-plain self-stretch flex items-center"><a class="nav-link<?= $gwNavScript === 'about.php' ? ' active' : '' ?>" href="<?= e(gwUrl('pages/about.php')) ?>" data-ar="عن جراي وولز">About</a></div>
       <div class="gw-nav-plain self-stretch flex items-center"><a class="nav-link<?= $gwNavScript === 'contact.php' ? ' active' : '' ?>" href="<?= e(gwUrl('pages/contact.php')) ?>" data-ar="تواصل معنا">Contact</a></div>
     </nav>
 
@@ -768,12 +767,6 @@ $gwNavBootData = [
         <div class="gw-mob-row">
           <a href="<?= e($gwHomePrefix . '#projects') ?>" class="gw-mob-link-sm" data-mob-nav-link>
             <span data-ar="أعمالنا ومشاريعنا">Projects</span>
-            <span class="text-[#B7B2A6]" aria-hidden="true">→</span>
-          </a>
-        </div>
-        <div class="gw-mob-row">
-          <a href="<?= e(gwUrl('pages/about.php')) ?>" class="gw-mob-link-sm<?= $gwNavScript === 'about.php' ? ' is-current' : '' ?>" data-mob-nav-link>
-            <span data-ar="عن جراي وولز">About Us</span>
             <span class="text-[#B7B2A6]" aria-hidden="true">→</span>
           </a>
         </div>

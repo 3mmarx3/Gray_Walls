@@ -1,33 +1,10 @@
 <?php
 declare(strict_types=1);
-if (session_status() !== PHP_SESSION_ACTIVE) {
-    session_start();
-}
-
-$dbCandidates = [
-    __DIR__ . '/../config/db.php',
-    __DIR__ . '/../../config/db.php',
-    __DIR__ . '/../includes/config/db.php',
-    __DIR__ . '/../../includes/config/db.php',
-    __DIR__ . '/db.php',
-];
-
-$dbLoaded = false;
-foreach ($dbCandidates as $dbFile) {
-    if (is_file($dbFile)) {
-        require_once $dbFile;
-        $dbLoaded = true;
-        break;
-    }
-}
-
-if (!$dbLoaded || !isset($pdo)) {
-    http_response_code(500);
-    exit('Database configuration file not found.');
-}
-
 require_once __DIR__ . '/../includes/bootstrap.php';
 require_once __DIR__ . '/../includes/custom_design_service.php';
+
+header('Cache-Control: no-store, no-cache, must-revalidate, private');
+header('Pragma: no-cache');
 
 $orderRef = trim((string)($_GET['order'] ?? ''));
 
@@ -57,6 +34,24 @@ if (!$order) {
     gwRenderErrorPage(404, 'Order receipt not found.', 'We could not locate an order matching this reference number. Please verify the order code or contact our studio.');
 }
 
+$curSession = session_id();
+$ownedOrders = is_array($_SESSION['gw_owned_orders'] ?? null) ? $_SESSION['gw_owned_orders'] : [];
+$sessUser = is_array($_SESSION['gw_user'] ?? null) ? $_SESSION['gw_user'] : [];
+$sessRole = strtolower((string)($sessUser['role'] ?? ''));
+$isOwner = false;
+if (in_array($sessRole, ['admin', 'super_admin'], true)) {
+    $isOwner = true;
+} elseif (!empty($order['session_id']) && hash_equals((string)$order['session_id'], $curSession)) {
+    $isOwner = true;
+} elseif (in_array((string)$order['order_number'], $ownedOrders, true)) {
+    $isOwner = true;
+} elseif (!empty($sessUser['email']) && !empty($order['email']) && strcasecmp((string)$sessUser['email'], (string)$order['email']) === 0) {
+    $isOwner = true;
+}
+if (!$isOwner) {
+    gwRenderErrorPage(403, 'Access denied.', 'You do not have permission to view this order receipt. Please sign in with the account that placed the order.');
+}
+
 $itemStmt = $pdo->prepare('
     SELECT oi.*, p.detail_img,
            (SELECT pm.src FROM product_media pm WHERE pm.product_id = oi.product_id AND pm.media_type = "img" ORDER BY pm.sort_order ASC, pm.id ASC LIMIT 1) AS media_img
@@ -80,7 +75,7 @@ $pmEn = (string)($order['pm_en'] ?: $order['payment_method']);
 $pmAr = (string)($order['pm_ar'] ?: $order['payment_method']);
 $pmAccount = (string)($order['pm_account'] ?? '');
 $receiptPath = (string)($order['receipt_path'] ?? '');
-$receiptUrl = $receiptPath !== '' ? gwUrl($receiptPath) : '';
+$receiptUrl = $receiptPath !== '' ? gwUrl('api/receipt.php?order=' . rawurlencode((string)$order['order_number'])) : '';
 $isPdfReceipt = $receiptPath !== '' && strtolower(pathinfo($receiptPath, PATHINFO_EXTENSION)) === 'pdf';
 $isDepositPlan = (($order['payment_option'] ?? 'deposit') === 'deposit');
 
@@ -412,7 +407,32 @@ var saved=null;try{saved=localStorage.getItem('gw-lang')}catch(e){}
 if(saved==='ar')setLang('ar');
 })();
 </script>
-<script>document.addEventListener("DOMContentLoaded",function(){if(typeof window.gwTrack==="function" && <?php echo (!empty($order) && !GrayWallsTracking::isPurchaseAlreadyTracked((int)($order['id'] ?? 0), (string)($order['order_number'] ?? ''))) ? "true" : "false"; ?>){window.gwTrack('purchase',{transaction_id:<?php echo json_encode((string)($order['order_number'] ?? '')); ?>,order_id:<?php echo (int)($order['id'] ?? 0); ?>,value:<?php echo (float)($order['grand_total'] ?? 0); ?>,currency:'EGP'});}});</script>
+<?php
+$gwOrderStatusNorm = strtolower(trim((string)($order['status'] ?? '')));
+$gwPurchaseEligible = !empty($order)
+    && !in_array($gwOrderStatusNorm, ['cancelled', 'canceled', 'failed', 'refunded', 'rejected'], true)
+    && !GrayWallsTracking::isPurchaseAlreadyTracked((int)($order['id'] ?? 0), (string)($order['order_number'] ?? ''));
+$gwPurchaseEventId = !empty($order['order_number']) ? ('gw_purchase_' . (string)$order['order_number']) : '';
+$gwPurchaseItems = [];
+$gwPurchaseContentIds = [];
+$gwPurchaseNumItems = 0;
+if (!empty($orderItems) && is_array($orderItems)) {
+    foreach ($orderItems as $poi) {
+        $pidStr = (string)($poi['product_id'] ?? '');
+        $pQty = max(1, (int)($poi['quantity'] ?? 1));
+        $gwPurchaseNumItems += $pQty;
+        if ($pidStr !== '') {
+            $gwPurchaseContentIds[] = $pidStr;
+        }
+        $gwPurchaseItems[] = [
+            'id' => $pidStr,
+            'quantity' => $pQty,
+            'item_price' => round((float)($poi['line_total'] ?? 0) / $pQty, 2),
+        ];
+    }
+}
+?>
+<script>document.addEventListener("DOMContentLoaded",function(){if(typeof window.gwTrack==="function" && <?= $gwPurchaseEligible ? 'true' : 'false' ?>){window.gwTrack('purchase',{event_id:<?= json_encode($gwPurchaseEventId) ?>,transaction_id:<?= json_encode((string)($order['order_number'] ?? '')) ?>,order_id:<?= (int)($order['id'] ?? 0) ?>,value:<?= json_encode(round((float)($order['grand_total'] ?? 0), 2)) ?>,currency:'EGP',num_items:<?= (int)$gwPurchaseNumItems ?>,content_ids:<?= json_encode($gwPurchaseContentIds) ?>,items:<?= json_encode($gwPurchaseItems) ?>});}});</script>
 <?php require __DIR__ . "/../includes/footer.php"; ?>
 </body>
 </html>

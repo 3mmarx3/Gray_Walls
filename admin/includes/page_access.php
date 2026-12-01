@@ -64,6 +64,10 @@ function pommy_get_first_allowed_url(PDO $pdo, int $admin_id): string {
 }
 
 function pommy_require_page_access(PDO $pdo, $arg2 = '', $arg3 = null, bool $jsonResponse = false): void {
+    if (!headers_sent()) {
+        header('Cache-Control: no-store, no-cache, must-revalidate, private');
+        header('Pragma: no-cache');
+    }
     if (is_bool($arg3)) {
         $jsonResponse = $arg3;
     }

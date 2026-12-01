@@ -77,7 +77,6 @@ $gwTiktok = $gwSet['tiktok_url'] ?? '#';
         </div>
         <div>
           <b class="foot-h" data-ar="الشركة">Company</b>
-          <a class="foot-a" href="<?= e(gwUrl('pages/about.php')) ?>" data-ar="عن جراي وولز">About Us</a>
           <a class="foot-a" href="<?= e($gwHomePrefix . '#projects') ?>" data-ar="أعمالنا">Projects</a>
           <a class="foot-a" href="<?= e(gwUrl('pages/contact.php')) ?>" data-ar="تواصل معنا">Contact Us</a>
           <a class="foot-a" href="<?= e(gwUrl('auth/profile.php')) ?>" data-ar="حسابي">My Profile</a>
@@ -108,7 +107,7 @@ $gwTiktok = $gwSet['tiktok_url'] ?? '#';
         <a class="soc" href="https://wa.me/<?= e($gwWhatsappNum) ?>" target="_blank" rel="noopener" aria-label="WhatsApp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 21l1.5-4.5A8.5 8.5 0 1112 20.5a8.5 8.5 0 01-4-1z"/><path d="M9 8.5c0 3.5 3 6.5 6.5 6.5l1-1.5-2-1-1 .7a4 4 0 01-2-2l.7-1-1-2z" fill="currentColor"/></svg></a>
         <?php endif; ?>
       </div>
-      <span class="flex items-center gap-5">© <span id="year"><?= date('Y') ?></span> Gray Walls<a href="<?= e(gwUrl('pages/about.php')) ?>" class="hover:text-[#F4F0E9]" data-ar="الخصوصية">Privacy</a><a href="<?= e(gwUrl('pages/contact.php')) ?>" class="hover:text-[#F4F0E9]" data-ar="الشروط">Terms</a><a href="#top" class="top" aria-label="Back to top"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></a></span>
+      <span class="flex items-center gap-5">© <span id="year"><?= date('Y') ?></span> Gray Walls<a href="<?= e(gwUrl('pages/contact.php')) ?>" class="hover:text-[#F4F0E9]" data-ar="تواصل معنا">Contact</a><a href="#top" class="top" aria-label="Back to top"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></a></span>
     </div>
   </div>
 </footer>

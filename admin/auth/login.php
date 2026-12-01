@@ -1,35 +1,9 @@
 <?php
 declare(strict_types=1);
-if (session_status() !== PHP_SESSION_ACTIVE) {
-    session_start();
-}
+require_once __DIR__ . '/../../includes/bootstrap.php';
 
-$dbCandidates = [
-    __DIR__ . '/../config/db.php',
-    __DIR__ . '/config/db.php',
-    __DIR__ . '/../../config/db.php',
-    __DIR__ . '/../includes/config/db.php',
-    __DIR__ . '/../../includes/config/db.php',
-    __DIR__ . '/db.php',
-];
-
-$dbLoaded = false;
-foreach ($dbCandidates as $dbFile) {
-    if (is_file($dbFile)) {
-        require_once $dbFile;
-        $dbLoaded = true;
-        break;
-    }
-}
-
-if (!$dbLoaded || !isset($pdo)) {
-    http_response_code(500);
-    exit('Database configuration file not found.');
-}
-
-function e(?string $v): string {
-    return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
-}
+header('Cache-Control: no-store, no-cache, must-revalidate, private');
+header('Pragma: no-cache');
 
 if (empty($_SESSION['gw_csrf'])) {
     $_SESSION['gw_csrf'] = bin2hex(random_bytes(32));
@@ -57,10 +31,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit('Invalid CSRF token.');
     }
 
-    if ($isLocked) {
+    $email = strtolower(trim((string)($_POST['username_email'] ?? '')));
+    $rateKey = 'admin_login_' . hash('sha256', (string)($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0') . '|' . $email);
+    if ($isLocked || !gwRateLimit($rateKey, 5, 900)) {
+        $isLocked = true;
         $error = 'Too many login attempts. Please wait 15 minutes before trying again.';
     } else {
-        $email = strtolower(trim((string)($_POST['username_email'] ?? '')));
         $password = (string)($_POST['password'] ?? '');
 
         if ($email !== '' && $password !== '') {
@@ -69,13 +45,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $user = $stmt->fetch();
 
             $loginSuccess = false;
-            if ($user && (int)$user['is_active'] === 1 && ($user['role'] ?? '') === 'admin') {
+            if ($user && (int)$user['is_active'] === 1 && in_array(strtolower((string)($user['role'] ?? '')), ['admin', 'super_admin'], true)) {
                 if (password_verify($password, (string)$user['password_hash'])) {
-                    $loginSuccess = true;
-                } elseif (hash_equals((string)$user['password_hash'], $password)) {
-                    $newHash = password_hash($password, PASSWORD_DEFAULT);
-                    $updHash = $pdo->prepare('UPDATE users SET password_hash = ? WHERE id = ?');
-                    $updHash->execute([$newHash, (int)$user['id']]);
                     $loginSuccess = true;
                 }
             }
@@ -87,7 +58,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'id' => (int)$user['id'],
                     'full_name' => (string)$user['full_name'],
                     'email' => (string)$user['email'],
-                    'role' => 'admin',
+                    'role' => (string)$user['role'],
                 ];
                 $_SESSION['admin_id'] = (int)$user['id'];
                 $_SESSION['gw_admin_attempts'] = 0;

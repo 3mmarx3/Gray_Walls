@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
-if (session_status() !== PHP_SESSION_ACTIVE) {
-    session_start();
-}
+require_once __DIR__ . '/../../includes/session.php';
+header('Cache-Control: no-store, no-cache, must-revalidate, private');
+header('Pragma: no-cache');
 
 $dbCandidates = [
     __DIR__ . '/../config/db.php',
@@ -472,7 +472,7 @@ body { font-family: 'Cairo', sans-serif; }
                             $ordNum = (string)($ord['order_number'] ?? ('#' . $oid));
                             $stKey = (string)($ord['status'] ?? 'pending_proof');
                             $stBadge = $statusBadges[$stKey] ?? ['label' => $stKey, 'class' => 'bg-gray-100 text-gray-700 border-gray-200'];
-                            $rcHref = gwReceiptHref((string)($ord['receipt_path'] ?? ''));
+                            $rcHref = !empty($ord['receipt_path']) ? ('../../api/receipt.php?order=' . rawurlencode($ordNum)) : '';
                         ?>
                         <tr class="hover:bg-[#fafafa] transition-colors">
                             <td class="py-4 px-5 font-black text-black">

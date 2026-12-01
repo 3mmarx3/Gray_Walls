@@ -1,15 +1,33 @@
+Options -Indexes
 RewriteEngine On
 
 ErrorDocument 404 /Gray_Walls/includes/errors/404.php
 ErrorDocument 403 /Gray_Walls/includes/errors/403.php
 ErrorDocument 500 /Gray_Walls/includes/errors/500.php
 
-<FilesMatch "\.(sql|env|log|ini|sh)$">
-    Require all denied
+RewriteRule ^(\.git|\.vscode|config|database)(/|$) - [F,L,NC]
+
+<FilesMatch "(^\.|\.(sql|env|log|ini|sh|bak|md|lock)$|^composer\.json$)">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
 </FilesMatch>
 
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set Permissions-Policy "geolocation=(), microphone=(), camera=(), payment=()"
+    Header always set Content-Security-Policy "frame-ancestors 'self'; base-uri 'self'; object-src 'none';"
+    Header unset X-Powered-By
+</IfModule>
+
 RewriteCond %{REQUEST_FILENAME} !-f
-RewriteRule ^(products|product|categories|search|cart|checkout|order_receipt|customize|about|contact|wishlist)\.php$ pages/$1.php [L,QSA]
+RewriteRule ^(products|product|categories|search|cart|checkout|order_receipt|customize|contact|wishlist)\.php$ pages/$1.php [L,QSA]
 
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteRule ^(login|register|profile)\.php$ auth/$1.php [L,QSA]

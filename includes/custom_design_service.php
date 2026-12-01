@@ -15,6 +15,71 @@ if (!defined('GW_CUSTOM_MIN_WIDTH_CM')) {
     define('GW_CUSTOM_MARGIN_MULTIPLIER', 1.1);
 }
 
+$GLOBALS['gw_custom_designer_pricing_cache'] = null;
+
+function gwResetCustomDesignerPricingCache(): void
+{
+    $GLOBALS['gw_custom_designer_pricing_cache'] = null;
+}
+
+function gwGetCustomDesignerPricingConfig(PDO $pdo): array
+{
+    if (is_array($GLOBALS['gw_custom_designer_pricing_cache'])) {
+        return $GLOBALS['gw_custom_designer_pricing_cache'];
+    }
+    $enabled = false;
+    $pricePerM2 = 0.0;
+    $currency = 'EGP';
+    try {
+        $rows = $pdo->query("SELECT setting_key, setting_value FROM site_settings WHERE setting_key IN ('custom_designer_pricing_enabled','custom_designer_price_per_m2','custom_designer_currency')")->fetchAll(PDO::FETCH_ASSOC);
+        $map = [];
+        foreach ($rows as $r) {
+            $map[(string)$r['setting_key']] = (string)$r['setting_value'];
+        }
+        $enabled = (($map['custom_designer_pricing_enabled'] ?? '0') === '1');
+        $pricePerM2 = isset($map['custom_designer_price_per_m2']) && is_numeric($map['custom_designer_price_per_m2'])
+            ? round((float)$map['custom_designer_price_per_m2'], 2)
+            : 0.0;
+        $cur = strtoupper(trim((string)($map['custom_designer_currency'] ?? 'EGP')));
+        if (preg_match('/^[A-Z]{3}$/', $cur)) {
+            $currency = $cur;
+        }
+    } catch (Throwable $e) {
+    }
+    if ($pricePerM2 <= 0.0) {
+        $enabled = false;
+    }
+    $GLOBALS['gw_custom_designer_pricing_cache'] = [
+        'enabled'      => $enabled,
+        'price_per_m2' => $pricePerM2,
+        'currency'     => $currency,
+    ];
+    return $GLOBALS['gw_custom_designer_pricing_cache'];
+}
+
+function gwResolveCustomDesignerRatePerM2(PDO $pdo, float $materialRatePerM2): array
+{
+    $cfg = gwGetCustomDesignerPricingConfig($pdo);
+    if (!empty($cfg['enabled']) && (float)$cfg['price_per_m2'] > 0.0) {
+        return [
+            'rate_per_m2'              => (float)$cfg['price_per_m2'],
+            'rate_source'              => 'custom_designer_setting',
+            'designer_pricing_enabled' => true,
+            'designer_base_price'      => (float)$cfg['price_per_m2'],
+            'material_rate_per_m2'     => round(max(0.0, $materialRatePerM2), 2),
+            'currency'                 => (string)$cfg['currency'],
+        ];
+    }
+    return [
+        'rate_per_m2'              => round(max(0.0, $materialRatePerM2), 2),
+        'rate_source'              => 'material_rate',
+        'designer_pricing_enabled' => false,
+        'designer_base_price'      => (float)$cfg['price_per_m2'],
+        'material_rate_per_m2'     => round(max(0.0, $materialRatePerM2), 2),
+        'currency'                 => (string)$cfg['currency'],
+    ];
+}
+
 function gwLoadCustomDesignerCatalog(PDO $pdo, int $designLimit = 8): array
 {
     $designLimit = max(1, min(30, $designLimit));
@@ -271,10 +336,13 @@ function gwHandleCustomWallAddToCart(PDO $pdo, array $post, array $files, string
     $safetyMargin = !isset($post['safety_margin']) || !empty($post['safety_margin']);
     $includeInstall = !empty($post['include_install']);
 
+    $rateMeta = gwResolveCustomDesignerRatePerM2($pdo, (float)$mat['price_per_m2']);
+    $effectiveRatePerM2 = (float)$rateMeta['rate_per_m2'];
+
     $pricing = gwCalculateCustomWallPricing(
         $w,
         $h,
-        (float)$mat['price_per_m2'],
+        $effectiveRatePerM2,
         $safetyMargin,
         $includeInstall,
         $qty
@@ -287,10 +355,14 @@ function gwHandleCustomWallAddToCart(PDO $pdo, array $post, array $files, string
         (int)$prod['id'],
         (int)($prod['category_id'] ?? 0),
         (string)($prod['sku'] ?? ''),
-        (float)$mat['price_per_m2'],
+        $effectiveRatePerM2,
         $exactBillArea,
         $pricing['quantity']
     );
+    $pricing['rate_source'] = $rateMeta['rate_source'];
+    $pricing['designer_pricing_enabled'] = $rateMeta['designer_pricing_enabled'];
+    $pricing['designer_base_price'] = $rateMeta['designer_base_price'];
+    $pricing['currency'] = $rateMeta['currency'];
     $pricing['original_print_cost'] = $offerEval['original_subtotal'];
     $pricing['offer_discount'] = $offerEval['discount_amount'];
     $pricing['print_cost'] = $offerEval['final_subtotal'];
@@ -354,6 +426,10 @@ function gwHandleCustomWallAddToCart(PDO $pdo, array $post, array $files, string
         'material_en'         => (string)$mat['name_en'],
         'material_ar'         => (string)$mat['name_ar'],
         'rate_per_m2'         => $pricing['rate_per_m2'],
+        'rate_source'         => $pricing['rate_source'],
+        'designer_pricing_enabled' => $pricing['designer_pricing_enabled'],
+        'designer_base_price' => $pricing['designer_base_price'],
+        'currency'            => $pricing['currency'],
         'width_cm'            => $pricing['width_cm'],
         'height_cm'           => $pricing['height_cm'],
         'display_unit'        => $unit,
@@ -363,6 +439,10 @@ function gwHandleCustomWallAddToCart(PDO $pdo, array $post, array $files, string
         'safety_margin'       => (bool)$pricing['safety_margin'],
         'include_install'     => (bool)$pricing['include_install'],
         'install_rate_per_m2' => $pricing['install_rate_per_m2'],
+        'original_subtotal'   => $pricing['original_print_cost'],
+        'final_subtotal'      => $pricing['print_cost'],
+        'install_cost'        => $pricing['install_cost'],
+        'total_price'         => $pricing['total_price'],
         'zoom_pct'            => $zoomPct,
         'crop_pos_x'          => $cropPosX,
         'crop_pos_y'          => $cropPosY,

@@ -132,7 +132,7 @@ $phoneClean = preg_replace('/[^0-9]/', '', (string)($order['phone'] ?? ''));
 $pmName = (string)($order['pm_en'] ?: ($order['payment_method'] ?? 'N/A'));
 $pmAccount = (string)($order['pm_account'] ?? '');
 $receiptPath = trim((string)($order['receipt_path'] ?? ''));
-$receiptUrl = $receiptPath !== '' ? gwUrl($receiptPath) : '';
+$receiptUrl = $receiptPath !== '' ? gwUrl('api/receipt.php?order=' . rawurlencode($orderNumber)) : '';
 $isPdfReceipt = $receiptPath !== '' && strtolower(pathinfo($receiptPath, PATHINFO_EXTENSION)) === 'pdf';
 ?>
 <!DOCTYPE html>

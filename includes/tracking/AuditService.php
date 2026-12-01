@@ -17,7 +17,7 @@ class GrayWallsAuditService
             'pages/checkout.php' => ['label' => 'Checkout', 'expected' => ['page_view', 'begin_checkout']],
             'pages/order_receipt.php' => ['label' => 'Order Confirmation', 'expected' => ['page_view', 'purchase']],
             'pages/contact.php' => ['label' => 'Contact Us', 'expected' => ['page_view', 'generate_lead']],
-            'pages/about.php' => ['label' => 'About Us', 'expected' => ['page_view']],
+            'pages/wishlist.php' => ['label' => 'Wishlist', 'expected' => ['page_view']],
         ];
 
         $results = [];

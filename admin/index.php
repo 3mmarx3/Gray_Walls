@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
-if (session_status() !== PHP_SESSION_ACTIVE) {
-    session_start();
-}
+require_once __DIR__ . '/../includes/session.php';
+header('Cache-Control: no-store, no-cache, must-revalidate, private');
+header('Pragma: no-cache');
 
 $dbCandidates = [
     __DIR__ . '/../config/db.php',
@@ -41,7 +41,8 @@ function gwImg(string $src): string {
     return 'https://images.unsplash.com/photo-' . $src . '?auto=format&fit=crop&w=400&q=75';
 }
 
-$isAdmin = !empty($_SESSION['gw_user']) && (($_SESSION['gw_user']['role'] ?? '') === 'admin');
+$role = strtolower((string)($_SESSION['gw_user']['role'] ?? ''));
+$isAdmin = !empty($_SESSION['gw_user']) && in_array($role, ['admin', 'super_admin'], true);
 if (!$isAdmin) {
     header('Location: auth/login.php');
     exit;

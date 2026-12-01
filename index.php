@@ -1,9 +1,8 @@
 <?php
-if (session_status() !== PHP_SESSION_ACTIVE) {
-    session_start();
-}
-ini_set('display_errors', '1');
-ini_set('display_startup_errors', '1');
+require_once __DIR__ . '/includes/session.php';
+ini_set('display_errors', '0');
+ini_set('display_startup_errors', '0');
+ini_set('log_errors', '1');
 error_reporting(E_ALL);
 
 require_once __DIR__ . '/includes/home_service.php';
@@ -96,7 +95,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $savedCustomPath = null;
             if (!empty($_FILES['custom_image']) && ($_FILES['custom_image']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK) {
                 $tmp = (string)$_FILES['custom_image']['tmp_name'];
-                if ($tmp !== '' && is_uploaded_file($tmp)) {
+                $fsize = (int)($_FILES['custom_image']['size'] ?? 0);
+                if ($tmp !== '' && is_uploaded_file($tmp) && $fsize > 0 && $fsize <= 10485760) {
                     $finfo = finfo_open(FILEINFO_MIME_TYPE);
                     $mime = $finfo ? (string)finfo_file($finfo, $tmp) : '';
                     if ($finfo) {
@@ -107,13 +107,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                         'image/png'  => 'png',
                         'image/webp' => 'webp',
                     ];
-                    if (isset($allowed[$mime])) {
+                    if (isset($allowed[$mime]) && @getimagesize($tmp) !== false) {
                         $customDir = __DIR__ . '/uploads/custom/';
                         if (!is_dir($customDir)) {
                             @mkdir($customDir, 0755, true);
                         }
+                        if (function_exists('pommy_protect_upload_directory')) {
+                            pommy_protect_upload_directory($customDir);
+                        }
                         $fname = 'wall_' . date('Ymd_His') . '_' . bin2hex(random_bytes(5)) . '.' . $allowed[$mime];
                         if (move_uploaded_file($tmp, $customDir . $fname)) {
+                            @chmod($customDir . $fname, 0644);
                             $savedCustomPath = 'uploads/custom/' . $fname;
                             $customNote = 'Custom Image: ' . $savedCustomPath . ($customNote !== '' ? ' | ' . $customNote : '');
                         }

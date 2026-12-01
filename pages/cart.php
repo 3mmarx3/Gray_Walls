@@ -1,31 +1,5 @@
 <?php
 declare(strict_types=1);
-if (session_status() !== PHP_SESSION_ACTIVE) {
-    session_start();
-}
-
-$dbCandidates = [
-    __DIR__ . '/../config/db.php',
-    __DIR__ . '/../../config/db.php',
-    __DIR__ . '/../includes/config/db.php',
-    __DIR__ . '/../../includes/config/db.php',
-    __DIR__ . '/db.php',
-];
-
-$dbLoaded = false;
-foreach ($dbCandidates as $dbFile) {
-    if (is_file($dbFile)) {
-        require_once $dbFile;
-        $dbLoaded = true;
-        break;
-    }
-}
-
-if (!$dbLoaded || !isset($pdo)) {
-    http_response_code(500);
-    exit('Database configuration file not found.');
-}
-
 require_once __DIR__ . '/../includes/bootstrap.php';
 require_once __DIR__ . '/../includes/offer_service.php';
 require_once __DIR__ . '/../includes/custom_design_service.php';
@@ -78,7 +52,10 @@ function recalculateCartRow(PDO $pdo, int $cartItemId, string $sessionId): void 
         $h = max(50, min(800, (int)$row['height_cm']));
         $margin = !empty($row['safety_margin']);
         $install = !empty($row['include_install']);
-        $rate = $row['price_per_m2'] !== null ? (float)$row['price_per_m2'] : (float)$row['unit_price'];
+        $matRate = $row['price_per_m2'] !== null ? (float)$row['price_per_m2'] : (float)$row['unit_price'];
+        $rate = !empty($row['is_custom_design'])
+            ? (float)gwResolveCustomDesignerRatePerM2($pdo, $matRate)['rate_per_m2']
+            : $matRate;
         $netArea = ($w * $h) / 10000;
         $billArea = $margin ? $netArea * 1.1 : $netArea;
         $offerEval = gwOfferEvaluateWallItem(
@@ -174,7 +151,10 @@ function buildCartPayload(PDO $pdo, string $sessionId, string $note = ''): array
 
         $type = $r['item_type'] ?: 'wall';
         $qty = max(1, (int)$r['quantity']);
-        $rate = $r['mat_rate'] !== null ? (float)$r['mat_rate'] : (float)$r['unit_price'];
+        $matRate = $r['mat_rate'] !== null ? (float)$r['mat_rate'] : (float)$r['unit_price'];
+        $rate = ($type === 'wall' && $isCustom)
+            ? (float)gwResolveCustomDesignerRatePerM2($pdo, $matRate)['rate_per_m2']
+            : $matRate;
         $w = (int)$r['width_cm'];
         $h = (int)$r['height_cm'];
         $margin = !empty($r['safety_margin']);
@@ -1087,7 +1067,7 @@ function render(){
                 '<span class="text-taupe text-xs">×</span>'+
                 '<div class="dim-pill"><span>H</span><input type="number" min="50" max="800" value="'+it.h+'" data-dim="h" data-id="'+it.id+'" aria-label="Height cm"><span>cm</span></div>'+
               '</div>'+
-              '<span class="text-xs text-taupe">'+(c.mat.rate||it.rate)+' '+cur+'/m² · '+marginTxt+'</span>'+
+              '<span class="text-xs text-taupe">'+(it.isCustomDesign?it.rate:(c.mat.rate||it.rate))+' '+cur+'/m² · '+marginTxt+'</span>'+
             '</div>'+
             '<div class="flex flex-wrap items-center gap-1.5">'+matChoices+'</div>'+
           '</div>'

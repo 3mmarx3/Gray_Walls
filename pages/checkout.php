@@ -1,36 +1,13 @@
 <?php
 declare(strict_types=1);
-if (session_status() !== PHP_SESSION_ACTIVE) {
-    session_start();
-}
-
-$dbCandidates = [
-    __DIR__ . '/../config/db.php',
-    __DIR__ . '/../../config/db.php',
-    __DIR__ . '/../includes/config/db.php',
-    __DIR__ . '/../../includes/config/db.php',
-    __DIR__ . '/db.php',
-];
-
-$dbLoaded = false;
-foreach ($dbCandidates as $dbFile) {
-    if (is_file($dbFile)) {
-        require_once $dbFile;
-        $dbLoaded = true;
-        break;
-    }
-}
-
-if (!$dbLoaded || !isset($pdo)) {
-    http_response_code(500);
-    exit('Database configuration file not found.');
-}
-
 require_once __DIR__ . '/../includes/bootstrap.php';
 require_once __DIR__ . '/../includes/offer_service.php';
 require_once __DIR__ . '/../includes/custom_design_service.php';
 require_once __DIR__ . '/../includes/coupon_service.php';
 require_once __DIR__ . '/../includes/components/empty-state.php';
+
+header('Cache-Control: no-store, no-cache, must-revalidate, private');
+header('Pragma: no-cache');
 
 if (!function_exists('imgUrl')) {
     function imgUrl(string $src, int $w = 600): string {
@@ -99,10 +76,13 @@ function loadCartItems(PDO $pdo, string $sessionId): array {
         $h = (int)$r['height_cm'];
         $margin = !empty($r['safety_margin']);
         $install = !empty($r['include_install']);
-        $rate = $r['mat_rate'] !== null ? (float)$r['mat_rate'] : (float)$r['unit_price'];
+        $isCustom = !empty($r['is_custom_design']);
+        $matRate = $r['mat_rate'] !== null ? (float)$r['mat_rate'] : (float)$r['unit_price'];
+        $rate = ($type === 'wall' && $isCustom)
+            ? (float)gwResolveCustomDesignerRatePerM2($pdo, $matRate)['rate_per_m2']
+            : $matRate;
         $basePrice = (float)$r['base_price'];
 
-        $isCustom = !empty($r['is_custom_design']);
         $customCfg = gwParseCustomConfig($r['custom_config_json'] ?? null, $r['note'] ?? null);
         $isUploadedArtwork = !empty($r['custom_image_path']) || !empty($customCfg['is_uploaded_artwork']);
         $customCode = (string)($r['custom_design_code'] ?? ($customCfg['code'] ?? ''));
@@ -489,6 +469,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'place
 
         $pdo->prepare('DELETE FROM cart_items WHERE session_id = ?')->execute([$sessionId]);
         $pdo->commit();
+
+        if (!isset($_SESSION['gw_owned_orders']) || !is_array($_SESSION['gw_owned_orders'])) {
+            $_SESSION['gw_owned_orders'] = [];
+        }
+        $_SESSION['gw_owned_orders'][] = $orderNumber;
 
         gwClearAppliedCoupon();
         $_SESSION['gw_cart_note'] = '';
@@ -1163,7 +1148,25 @@ if(saved==='ar')setLang('ar');
 else refreshPayAmounts();
 })();
 </script>
-<script>document.addEventListener("DOMContentLoaded",function(){if(typeof window.gwTrack==="function"){window.gwTrack('begin_checkout',{page_path:location.pathname});}});</script>
+<?php
+$gwCheckoutTrackItems = [];
+$gwCheckoutContentIds = [];
+$gwCheckoutNumItems = 0;
+foreach ($items as $cit) {
+    $cid = (string)($cit['productId'] ?? '');
+    $cqty = max(1, (int)($cit['qty'] ?? 1));
+    $gwCheckoutNumItems += $cqty;
+    if ($cid !== '') {
+        $gwCheckoutContentIds[] = $cid;
+    }
+    $gwCheckoutTrackItems[] = [
+        'id' => $cid,
+        'quantity' => $cqty,
+        'item_price' => round((float)($cit['printCost'] ?? 0) / $cqty, 2),
+    ];
+}
+?>
+<script>document.addEventListener("DOMContentLoaded",function(){if(typeof window.gwTrack==="function"){window.gwTrack('begin_checkout',{page_path:location.pathname,value:<?= json_encode(round((float)($totals['grand'] ?? 0), 2)) ?>,currency:'EGP',num_items:<?= (int)$gwCheckoutNumItems ?>,content_ids:<?= json_encode($gwCheckoutContentIds) ?>,items:<?= json_encode($gwCheckoutTrackItems) ?>});}});</script>
 <?php require __DIR__ . "/../includes/footer.php"; ?>
 <script>document.addEventListener("DOMContentLoaded",function(){if(typeof window.gwTrack!=="function")return;document.addEventListener("change",function(e){var t=e.target;if(!t)return;if(t.name==="governorate"){window.gwTrack('add_shipping_info',{shipping_tier:t.value});}else if(t.name==="payment_method"){window.gwTrack('add_payment_info',{payment_type:t.value});}});});</script>
 </body>

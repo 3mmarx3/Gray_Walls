@@ -45,10 +45,39 @@ $params['page_url'] = (string)($data['page_url'] ?? '');
 $orderId = isset($params['order_id']) ? (int)$params['order_id'] : null;
 $orderNumber = isset($params['transaction_id']) ? (string)$params['transaction_id'] : null;
 
-// Strict server-side purchase deduplication
-if ($eventName === 'purchase' && GrayWallsTracking::isPurchaseAlreadyTracked($orderId, $orderNumber)) {
-    echo json_encode(['ok' => true, 'deduplicated' => true]);
-    exit;
+if ($eventName === 'purchase') {
+    $ordRow = null;
+    if ($orderId && $orderId > 0) {
+        $oSt = $pdo->prepare('SELECT id, order_number, grand_total, status FROM orders WHERE id = ? LIMIT 1');
+        $oSt->execute([$orderId]);
+        $ordRow = $oSt->fetch(PDO::FETCH_ASSOC) ?: null;
+    } elseif ($orderNumber !== null && $orderNumber !== '') {
+        $oSt = $pdo->prepare('SELECT id, order_number, grand_total, status FROM orders WHERE order_number = ? LIMIT 1');
+        $oSt->execute([$orderNumber]);
+        $ordRow = $oSt->fetch(PDO::FETCH_ASSOC) ?: null;
+    }
+    if (!$ordRow) {
+        echo json_encode(['ok' => false, 'skipped' => true, 'reason' => 'Order not found']);
+        exit;
+    }
+    $ordStatus = strtolower(trim((string)($ordRow['status'] ?? '')));
+    if (in_array($ordStatus, ['cancelled', 'canceled', 'failed', 'refunded', 'rejected'], true)) {
+        echo json_encode(['ok' => false, 'skipped' => true, 'reason' => 'Order not eligible for purchase event']);
+        exit;
+    }
+    $orderId = (int)$ordRow['id'];
+    $orderNumber = (string)$ordRow['order_number'];
+    $params['order_id'] = $orderId;
+    $params['transaction_id'] = $orderNumber;
+    $params['value'] = round((float)$ordRow['grand_total'], 2);
+    $params['currency'] = 'EGP';
+    if (empty($params['event_id'])) {
+        $params['event_id'] = 'gw_purchase_' . $orderNumber;
+    }
+    if (GrayWallsTracking::isPurchaseAlreadyTracked($orderId, $orderNumber)) {
+        echo json_encode(['ok' => true, 'deduplicated' => true]);
+        exit;
+    }
 }
 
 $eventId = GrayWallsTracking::recordEvent($eventName, $params, 'browser', 'datalayer', $orderId, $orderNumber);

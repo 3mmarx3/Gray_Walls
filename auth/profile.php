@@ -1,36 +1,17 @@
 <?php
 declare(strict_types=1);
-require_once __DIR__ . '/../includes/session.php';
+require_once __DIR__ . '/../includes/bootstrap.php';
 
-$dbCandidates = [
-    __DIR__ . '/../config/db.php',
-    __DIR__ . '/../../config/db.php',
-    __DIR__ . '/../includes/config/db.php',
-    __DIR__ . '/../../includes/config/db.php',
-    __DIR__ . '/db.php',
-];
-
-$dbLoaded = false;
-foreach ($dbCandidates as $dbFile) {
-    if (is_file($dbFile)) {
-        require_once $dbFile;
-        $dbLoaded = true;
-        break;
-    }
-}
-
-if (!$dbLoaded || !isset($pdo)) {
-    http_response_code(500);
-    exit('Database configuration file not found.');
-}
-
-function e(?string $v): string {
-    return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
-}
+header('Cache-Control: no-store, no-cache, must-revalidate, private');
+header('Pragma: no-cache');
 
 if (isset($_GET['logout'])) {
-    unset($_SESSION['gw_user'], $_SESSION['admin_id']);
-    session_regenerate_id(true);
+    $_SESSION = [];
+    if (ini_get('session.use_cookies')) {
+        $p = session_get_cookie_params();
+        setcookie(session_name(), '', time() - 42000, $p['path'], $p['domain'], $p['secure'], $p['httponly']);
+    }
+    session_destroy();
     header('Location: login.php');
     exit;
 }
@@ -57,6 +38,13 @@ if (!$user) {
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'update_profile') {
     header('Content-Type: application/json; charset=utf-8');
+
+    $postedCsrf = (string)($_POST['csrf_token'] ?? '');
+    if (!gwVerifyCsrf($postedCsrf)) {
+        http_response_code(403);
+        echo json_encode(['ok' => false, 'error' => 'invalid_csrf'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
 
     $fullName = trim((string)($_POST['full_name'] ?? ''));
     $email = strtolower(trim((string)($_POST['email'] ?? '')));
@@ -397,7 +385,7 @@ select.field-in{appearance:none;background-image:url("data:image/svg+xml,%3Csvg 
                   <div class="flex flex-wrap items-center justify-between gap-3 pt-1 text-xs text-umber">
                     <span><span data-ar="عنوان التسليم:">Address:</span> <b class="font-medium text-charcoal"><?= e((string)$ord['street_address']) ?></b></span>
                     <?php if (!empty($ord['receipt_path'])): ?>
-                      <a href="<?= e(gwUrl((string)$ord['receipt_path'])) ?>" target="_blank" rel="noopener" class="text-bronze font-medium underline underline-offset-4" data-ar="عرض الإيصال المرفوع">Uploaded Receipt</a>
+                      <a href="<?= e(gwUrl('api/receipt.php?order=' . rawurlencode((string)$ord['order_number']))) ?>" target="_blank" rel="noopener" class="text-bronze font-medium underline underline-offset-4" data-ar="عرض الإيصال المرفوع">Uploaded Receipt</a>
                     <?php endif; ?>
                   </div>
                 </div>
@@ -575,6 +563,7 @@ $('#profileForm').addEventListener('submit',function(e){
 
   var fd=new FormData(e.target);
   fd.append('action','update_profile');
+  fd.append('csrf_token',<?= json_encode(gwCsrfToken()) ?>);
 
   fetch(window.location.href,{method:'POST',body:fd})
     .then(function(r){return r.json()})

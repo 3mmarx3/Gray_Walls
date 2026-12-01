@@ -1047,6 +1047,16 @@ function addCart(pid,isMain){
       cc.textContent=d.cart_count;
       cc.animate([{transform:'scale(1)'},{transform:'scale(1.5)'},{transform:'scale(1)'}],{duration:350});
     }
+    if(typeof window.gwTrack==='function'){
+      var addVal=isMain?(Number(String($('#pTotal')?$('#pTotal').textContent:'0').replace(/[^0-9.]/g,''))||0):0;
+      window.gwTrack('add_to_cart',{
+        item_id:pid,
+        item_name:isMain?productNameEn:'',
+        value:addVal,
+        quantity:1,
+        currency:'EGP'
+      });
+    }
     showToast(lang==='ar'?'تمت إضافة التصميم إلى السلة ✓':'Added to cart ✓');
   });
 }

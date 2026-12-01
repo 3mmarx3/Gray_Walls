@@ -1,41 +1,32 @@
 <?php
 declare(strict_types=1);
-require_once __DIR__ . '/../includes/session.php';
+require_once __DIR__ . '/../includes/bootstrap.php';
 
-$dbCandidates = [
-    __DIR__ . '/../config/db.php',
-    __DIR__ . '/../../config/db.php',
-    __DIR__ . '/../includes/config/db.php',
-    __DIR__ . '/../../includes/config/db.php',
-    __DIR__ . '/db.php',
-];
-
-$dbLoaded = false;
-foreach ($dbCandidates as $dbFile) {
-    if (is_file($dbFile)) {
-        require_once $dbFile;
-        $dbLoaded = true;
-        break;
-    }
-}
-
-if (!$dbLoaded || !isset($pdo)) {
-    http_response_code(500);
-    exit('Database configuration file not found.');
-}
-
-function e(?string $v): string {
-    return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
-}
+header('Cache-Control: no-store, no-cache, must-revalidate, private');
+header('Pragma: no-cache');
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'login') {
     header('Content-Type: application/json; charset=utf-8');
+
+    $postedCsrf = (string)($_POST['csrf_token'] ?? '');
+    if (!gwVerifyCsrf($postedCsrf)) {
+        http_response_code(403);
+        echo json_encode(['ok' => false, 'error' => 'invalid_csrf'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
 
     $loginInput = trim((string)($_POST['login'] ?? ''));
     $password = (string)($_POST['password'] ?? '');
 
     if ($loginInput === '' || $password === '') {
         echo json_encode(['ok' => false, 'error' => 'empty'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    $rateKey = 'cust_login_' . hash('sha256', (string)($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0') . '|' . strtolower($loginInput));
+    if (!gwRateLimit($rateKey, 10, 900)) {
+        http_response_code(429);
+        echo json_encode(['ok' => false, 'error' => 'rate_limited'], JSON_UNESCAPED_UNICODE);
         exit;
     }
 
@@ -234,6 +225,7 @@ $('#loginForm').addEventListener('submit',function(e){
 
   var fd=new FormData();
   fd.append('action','login');
+  fd.append('csrf_token',<?= json_encode(gwCsrfToken()) ?>);
   fd.append('login',loginVal);
   fd.append('password',passVal);
   var nextParam=new URLSearchParams(window.location.search).get('next');

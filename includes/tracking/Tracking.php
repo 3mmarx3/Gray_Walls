@@ -208,20 +208,56 @@ class GrayWallsTracking
 
         $metaId = trim((string)($cfg['meta_pixel_id'] ?? ''));
         $metaToken = trim((string)($cfg['meta_capi_token'] ?? ''));
-        $metaMap = ['view_item' => 'ViewContent', 'search' => 'Search', 'add_to_cart' => 'AddToCart', 'begin_checkout' => 'InitiateCheckout', 'add_payment_info' => 'AddPaymentInfo', 'purchase' => 'Purchase', 'generate_lead' => 'Lead', 'sign_up' => 'CompleteRegistration', 'click_whatsapp' => 'Contact', 'customize_product' => 'CustomizeProduct'];
+        $metaMap = ['view_item' => 'ViewContent', 'search' => 'Search', 'add_to_cart' => 'AddToCart', 'begin_checkout' => 'InitiateCheckout', 'add_payment_info' => 'AddPaymentInfo', 'purchase' => 'Purchase', 'generate_lead' => 'Lead', 'form_submit' => 'Lead', 'sign_up' => 'CompleteRegistration', 'click_whatsapp' => 'Contact', 'contact' => 'Contact', 'customize_product' => 'CustomizeProduct'];
         if (($cfg['meta_capi_enabled'] ?? '0') === '1' && self::validateId('meta', $metaId)['valid'] && $metaToken !== '' && isset($metaMap[$eventName])) {
-            $body = [
-                'data' => [[
-                    'event_name' => $metaMap[$eventName],
-                    'event_time' => time(),
-                    'event_id' => $eventId,
-                    'action_source' => 'website',
-                    'custom_data' => [
-                        'currency' => (string)($params['currency'] ?? 'EGP'),
-                        'value' => (float)($params['value'] ?? 0),
-                    ],
-                ]],
+            $customData = [
+                'currency' => (string)($params['currency'] ?? 'EGP'),
+                'value' => round((float)($params['value'] ?? 0), 2),
+                'content_type' => 'product',
             ];
+            if (!empty($params['content_ids']) && is_array($params['content_ids'])) {
+                $customData['content_ids'] = array_values(array_map('strval', $params['content_ids']));
+            } elseif (!empty($params['item_id'])) {
+                $customData['content_ids'] = [(string)$params['item_id']];
+            }
+            if (!empty($params['item_name'])) {
+                $customData['content_name'] = (string)$params['item_name'];
+            }
+            if (!empty($params['num_items'])) {
+                $customData['num_items'] = (int)$params['num_items'];
+            }
+            if (!empty($params['transaction_id'])) {
+                $customData['order_id'] = (string)$params['transaction_id'];
+            }
+            if (!empty($params['search_term'])) {
+                $customData['search_string'] = (string)$params['search_term'];
+            }
+            if (!empty($params['items']) && is_array($params['items'])) {
+                $cItems = [];
+                foreach ($params['items'] as $it) {
+                    if (is_array($it)) {
+                        $cItems[] = [
+                            'id' => (string)($it['id'] ?? ($it['item_id'] ?? '')),
+                            'quantity' => max(1, (int)($it['quantity'] ?? 1)),
+                            'item_price' => round((float)($it['item_price'] ?? ($it['price'] ?? 0)), 2),
+                        ];
+                    }
+                }
+                if (!empty($cItems)) {
+                    $customData['contents'] = $cItems;
+                }
+            }
+            $eventNode = [
+                'event_name' => $metaMap[$eventName],
+                'event_time' => time(),
+                'event_id' => $eventId,
+                'action_source' => 'website',
+                'custom_data' => $customData,
+            ];
+            if (!empty($params['page_url'])) {
+                $eventNode['event_source_url'] = (string)$params['page_url'];
+            }
+            $body = ['data' => [$eventNode]];
             if (!empty($cfg['meta_test_event_code'])) {
                 $body['test_event_code'] = (string)$cfg['meta_test_event_code'];
             }
@@ -387,12 +423,16 @@ class GrayWallsTracking
   if(window.__gwTrackerReady) return;
   window.__gwTrackerReady = true;
   var cfg = {$cfgJson};
-  var metaMap = {page_view:'PageView',view_item:'ViewContent',search:'Search',add_to_cart:'AddToCart',begin_checkout:'InitiateCheckout',add_payment_info:'AddPaymentInfo',purchase:'Purchase',generate_lead:'Lead',form_submit:'Lead',sign_up:'CompleteRegistration',click_whatsapp:'Contact',customize_product:'CustomizeProduct'};
-  var ttMap = {page_view:'PageView',view_item:'ViewContent',search:'Search',add_to_cart:'AddToCart',begin_checkout:'InitiateCheckout',add_payment_info:'AddPaymentInfo',purchase:'CompletePayment',generate_lead:'SubmitForm',form_submit:'SubmitForm',click_whatsapp:'Contact',sign_up:'CompleteRegistration',customize_product:'SubmitForm'};
+  var metaMap = {page_view:'PageView',view_item:'ViewContent',search:'Search',add_to_cart:'AddToCart',begin_checkout:'InitiateCheckout',add_payment_info:'AddPaymentInfo',purchase:'Purchase',generate_lead:'Lead',form_submit:'Lead',sign_up:'CompleteRegistration',click_whatsapp:'Contact',contact:'Contact',customize_product:'CustomizeProduct'};
+  var ttMap = {page_view:'PageView',view_item:'ViewContent',search:'Search',add_to_cart:'AddToCart',begin_checkout:'InitiateCheckout',add_payment_info:'AddPaymentInfo',purchase:'CompletePayment',generate_lead:'SubmitForm',form_submit:'SubmitForm',click_whatsapp:'Contact',contact:'Contact',sign_up:'CompleteRegistration',customize_product:'SubmitForm'};
   var pinMap = {page_view:'pagevisit',view_item_list:'viewcategory',search:'search',view_item:'pagevisit',add_to_cart:'addtocart',begin_checkout:'checkout',purchase:'checkout',generate_lead:'lead',sign_up:'signup',customize_product:'lead'};
   function mkId(){ return 'gw_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2,10); }
   window.gwTrack = function(eventName, params){
     if(!eventName || !cfg.events || !cfg.events[eventName]) return false;
+    if(eventName === 'page_view'){
+      if(window.__gwPageViewFired) return false;
+      window.__gwPageViewFired = true;
+    }
     params = Object.assign({currency:'EGP'}, params || {});
     if(eventName === 'purchase' && params.transaction_id){
       var dedupKey = 'gw_purchase_sent_' + params.transaction_id;
@@ -410,12 +450,48 @@ class GrayWallsTracking
       window.gtag('event', eventName, params);
     }
     if(cfg.meta && typeof window.fbq === 'function' && dests.indexOf('meta') !== -1 && metaMap[eventName]){
-      var mParams = {value: Number(params.value || 0), currency: params.currency || 'EGP', content_type: 'product'};
-      if(params.item_id) mParams.content_ids = [String(params.item_id)];
-      if(params.item_name) mParams.content_name = String(params.item_name);
-      if(params.search_term) mParams.search_string = String(params.search_term);
-      if(Array.isArray(params.items)) mParams.contents = params.items;
-      window.fbq('track', metaMap[eventName], mParams, {eventID: eventId});
+      if(eventName === 'page_view'){
+        window.fbq('track', 'PageView', {}, {eventID: eventId});
+      } else {
+        var mParams = {currency: params.currency || 'EGP'};
+        if(typeof params.value !== 'undefined' && params.value !== null){
+          mParams.value = Number(params.value) || 0;
+        }
+        var isEcom = (eventName === 'view_item' || eventName === 'add_to_cart' || eventName === 'begin_checkout' || eventName === 'add_payment_info' || eventName === 'purchase');
+        if(isEcom){
+          mParams.content_type = 'product';
+        }
+        if(Array.isArray(params.content_ids) && params.content_ids.length){
+          mParams.content_ids = params.content_ids.map(String);
+        } else if(params.item_id){
+          mParams.content_ids = [String(params.item_id)];
+        }
+        if(params.item_name) mParams.content_name = String(params.item_name);
+        if(params.search_term) mParams.search_string = String(params.search_term);
+        if(params.num_items){
+          mParams.num_items = Number(params.num_items) || 1;
+        } else if(params.quantity){
+          mParams.num_items = Number(params.quantity) || 1;
+        }
+        if(Array.isArray(params.items) && params.items.length){
+          var cIds = [];
+          var cList = [];
+          var qtySum = 0;
+          params.items.forEach(function(it){
+            if(!it) return;
+            var cid = String(it.id || it.item_id || '');
+            var q = Number(it.quantity || 1) || 1;
+            var ip = Number(it.item_price !== undefined ? it.item_price : (it.price || 0)) || 0;
+            if(cid) cIds.push(cid);
+            qtySum += q;
+            cList.push({id: cid, quantity: q, item_price: ip});
+          });
+          if(cList.length) mParams.contents = cList;
+          if(!mParams.content_ids && cIds.length) mParams.content_ids = cIds;
+          if(!mParams.num_items && qtySum > 0) mParams.num_items = qtySum;
+        }
+        window.fbq('track', metaMap[eventName], mParams, {eventID: eventId});
+      }
     }
     if(cfg.tiktok && typeof window.ttq === 'object' && dests.indexOf('tiktok') !== -1 && ttMap[eventName]){
       if(eventName === 'page_view'){ window.ttq.page(); }
@@ -468,11 +544,16 @@ class GrayWallsTracking
         }
         define('GW_TRACKING_BODY_RENDERED', true);
         $cfg = self::getAllSettings();
+        $out = [];
         $gtmId = trim((string)($cfg['gtm_container_id'] ?? ''));
         if (($cfg['gtm_enabled'] ?? '0') === '1' && self::validateId('gtm', $gtmId)['valid']) {
-            return '<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=' . htmlspecialchars($gtmId, ENT_QUOTES, 'UTF-8') . '" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>' . "\n";
+            $out[] = '<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=' . htmlspecialchars($gtmId, ENT_QUOTES, 'UTF-8') . '" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>';
         }
-        return '';
+        $metaId = trim((string)($cfg['meta_pixel_id'] ?? ''));
+        if (($cfg['meta_pixel_enabled'] ?? '0') === '1' && self::validateId('meta', $metaId)['valid']) {
+            $out[] = '<noscript><img height="1" width="1" style="display:none" src="https://www.facebook.com/tr?id=' . htmlspecialchars($metaId, ENT_QUOTES, 'UTF-8') . '&amp;ev=PageView&amp;noscript=1" alt=""/></noscript>';
+        }
+        return empty($out) ? '' : (implode("\n", $out) . "\n");
     }
 }
 

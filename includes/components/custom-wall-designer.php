@@ -101,7 +101,10 @@ function gwRenderCustomWallDesigner(PDO $pdo, array $opts = []): void
 
     $initW = max(GW_CUSTOM_MIN_WIDTH_CM, min(GW_CUSTOM_MAX_WIDTH_CM, (int)($opts['pre_width'] ?? 350)));
     $initH = max(GW_CUSTOM_MIN_HEIGHT_CM, min(GW_CUSTOM_MAX_HEIGHT_CM, (int)($opts['pre_height'] ?? 260)));
-    $initPricing = gwCalculateCustomWallPricing($initW, $initH, (float)$defaultMat['price_per_m2'], true, false, 1);
+    $designerPricing = gwGetCustomDesignerPricingConfig($pdo);
+    $initRateMeta = gwResolveCustomDesignerRatePerM2($pdo, (float)$defaultMat['price_per_m2']);
+    $initEffectiveRate = (float)$initRateMeta['rate_per_m2'];
+    $initPricing = gwCalculateCustomWallPricing($initW, $initH, $initEffectiveRate, true, false, 1);
 
     $offersByDesign = [];
     foreach ($designs as $dRow) {
@@ -117,7 +120,7 @@ function gwRenderCustomWallDesigner(PDO $pdo, array $opts = []): void
     }
     $initMeta = gwOfferResolveProductMeta($pdo, (int)$defaultDes['id'], (int)($defaultDes['category_id'] ?? 0), (string)($defaultDes['sku'] ?? ''));
     $initExactBill = (($initW * $initH) / 10000.0) * GW_CUSTOM_MARGIN_MULTIPLIER;
-    $initOfferEval = gwOfferEvaluateWallItem($pdo, (int)$defaultDes['id'], (int)$initMeta['category_id'], (string)$initMeta['sku'], (float)$defaultMat['price_per_m2'], $initExactBill, 1);
+    $initOfferEval = gwOfferEvaluateWallItem($pdo, (int)$defaultDes['id'], (int)$initMeta['category_id'], (string)$initMeta['sku'], $initEffectiveRate, $initExactBill, 1);
     $initPricing['total_price'] = $initOfferEval['final_subtotal'];
 
     $csrfToken = gwCsrfToken();
@@ -401,11 +404,13 @@ function gwRenderCustomWallDesigner(PDO $pdo, array $opts = []): void
         </div>
 
         <div class="grid grid-cols-2 gap-3 mb-8" id="matOpts">
-          <?php foreach ($materials as $idx => $cm): ?>
-            <button type="button" class="mat-opt<?= $idx === $selectedMatIdx ? ' on' : '' ?> group flex items-center justify-between gap-2.5 w-full rounded-2xl px-4 py-3.5 border border-linen bg-white hover:border-bronze/50 transition-all text-start cursor-pointer" data-id="<?= (int)$cm['id'] ?>" data-price="<?= (int)round((float)$cm['price_per_m2']) ?>" data-name-en="<?= e((string)($cm['name_en'] ?? '')) ?>" data-name-ar="<?= e((string)($cm['name_ar'] ?? '')) ?>">
+          <?php foreach ($materials as $idx => $cm):
+            $matDisplayPrice = !empty($designerPricing['enabled']) ? (float)$designerPricing['price_per_m2'] : (float)$cm['price_per_m2'];
+          ?>
+            <button type="button" class="mat-opt<?= $idx === $selectedMatIdx ? ' on' : '' ?> group flex items-center justify-between gap-2.5 w-full rounded-2xl px-4 py-3.5 border border-linen bg-white hover:border-bronze/50 transition-all text-start cursor-pointer" data-id="<?= (int)$cm['id'] ?>" data-price="<?= e(number_format((float)$cm['price_per_m2'], 2, '.', '')) ?>" data-name-en="<?= e((string)($cm['name_en'] ?? '')) ?>" data-name-ar="<?= e((string)($cm['name_ar'] ?? '')) ?>">
               <span class="min-w-0">
                 <span class="block font-serif text-[16px] sm:text-[17px] font-medium text-charcoal leading-snug truncate" data-ar="<?= e((string)($cm['name_ar'] ?? '')) ?>"><?= e((string)($cm['name_en'] ?? '')) ?></span>
-                <span class="text-[11px] text-umber mt-0.5 block"><?= (int)round((float)$cm['price_per_m2']) ?> <span data-ar="جنيه/م²">EGP/m²</span></span>
+                <span class="text-[11px] text-umber mt-0.5 block"><?= rtrim(rtrim(number_format($matDisplayPrice, 2, '.', ''), '0'), '.') ?> <span data-ar="جنيه/م²"><?= e($designerPricing['currency']) ?>/m²</span></span>
               </span>
               <span class="w-5 h-5 rounded-full border border-umber/35 group-[.on]:border-bronze group-[.on]:bg-bronze flex items-center justify-center shrink-0 transition-all">
                 <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" class="opacity-0 group-[.on]:opacity-100 transition-opacity"><polyline points="20 6 9 17 4 12"/></svg>
@@ -486,7 +491,7 @@ function gwRenderCustomWallDesigner(PDO $pdo, array $opts = []): void
             </span>
             <div>
               <span class="text-[10px] uppercase tracking-[.15em] text-greige block" data-ar="سعر المتر">Rate / m²</span>
-              <b id="resRate" class="text-sm block" dir="ltr"><?= (int)round((float)$defaultMat['price_per_m2']) ?> EGP</b>
+              <b id="resRate" class="text-sm block" dir="ltr"><?= rtrim(rtrim(number_format($initEffectiveRate, 2, '.', ''), '0'), '.') ?> <?= e($designerPricing['currency']) ?></b>
             </div>
           </div>
         </div>
@@ -546,6 +551,11 @@ function gwRenderCustomWallDesigner(PDO $pdo, array $opts = []): void
     checkoutUrl: <?= json_encode($checkoutUrl) ?>,
     source: <?= json_encode($source) ?>,
     waPhone: <?= json_encode($waPhone) ?>,
+    customPricing: {
+      enabled: <?= !empty($designerPricing['enabled']) ? 'true' : 'false' ?>,
+      pricePerM2: <?= json_encode((float)$designerPricing['price_per_m2']) ?>,
+      currency: <?= json_encode((string)$designerPricing['currency']) ?>
+    },
     offersByDesign: <?= json_encode($offersByDesign, JSON_UNESCAPED_UNICODE) ?>,
     fallbackUploadOffers: <?= json_encode($fallbackUploadOffers, JSON_UNESCAPED_UNICODE) ?>
   };
@@ -747,7 +757,10 @@ function gwRenderCustomWallDesigner(PDO $pdo, array $opts = []): void
     var bill = (calcMargin && calcMargin.checked) ? net * 1.1 : net;
     var totalAreaM2 = bill * qty;
     var panels = Math.max(1, Math.ceil(w / 95));
-    var matCost = Math.round(bill * curMat.price * qty * 100) / 100;
+    var activeRate = (CONFIG.customPricing && CONFIG.customPricing.enabled && Number(CONFIG.customPricing.pricePerM2) > 0)
+      ? Number(CONFIG.customPricing.pricePerM2)
+      : curMat.price;
+    var matCost = Math.round(bill * activeRate * qty * 100) / 100;
     var offerRes = evalStudioOffers(curDes.id, !!curDes.isCustomUpload, matCost, totalAreaM2);
     var offerDisc = offerRes.discount || 0;
     var discountedMatCost = Math.max(0, Math.round((matCost - offerDisc) * 100) / 100);
@@ -756,7 +769,7 @@ function gwRenderCustomWallDesigner(PDO $pdo, array $opts = []): void
     var total = Math.round(discountedMatCost + instCost);
 
     var ar = isAr();
-    var cur = ar ? 'جنيه' : 'EGP';
+    var cur = ar ? 'جنيه' : ((CONFIG.customPricing && CONFIG.customPricing.currency) ? CONFIG.customPricing.currency : 'EGP');
     var dName = ar ? curDes.ar : curDes.en;
 
     if (q('#resDesign')) q('#resDesign').textContent = dName;
@@ -766,7 +779,7 @@ function gwRenderCustomWallDesigner(PDO $pdo, array $opts = []): void
     if (q('#resPanels')) q('#resPanels').textContent = panels;
     if (q('#resBillArea')) q('#resBillArea').textContent = bill.toFixed(2) + ' m²';
     if (q('#resMat')) q('#resMat').textContent = ar ? curMat.ar : curMat.en;
-    if (q('#resRate')) q('#resRate').textContent = curMat.price + ' ' + cur;
+    if (q('#resRate')) q('#resRate').textContent = (Math.round(activeRate * 100) / 100) + ' ' + cur;
 
     var origEl = q('#resOrigTotal');
     var offerRow = q('#resOfferRow');

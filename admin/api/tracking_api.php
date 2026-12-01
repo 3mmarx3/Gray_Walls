@@ -89,6 +89,7 @@ try {
             exit;
 
         case 'process_queue':
+            pommy_require_csrf('POST', true);
             $batch = isset($_POST['limit']) ? (int)$_POST['limit'] : 20;
             $res = GarbaliaTracking::processQueue($batch, $pdo);
             echo json_encode(['ok' => true, 'result' => $res]);
@@ -149,6 +150,6 @@ try {
     }
 } catch (Throwable $e) {
     http_response_code(500);
-    echo json_encode(['ok' => false, 'error' => $e->getMessage()]);
+    echo json_encode(['ok' => false, 'error' => 'Internal server error']);
     exit;
 }
